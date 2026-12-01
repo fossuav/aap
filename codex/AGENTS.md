@@ -2,7 +2,7 @@
 
 This file provides guidance to Codex (openai.com/codex) when working with code in this repository.
 
-**Playbook version:** 1.3.65
+**Playbook version:** 1.3.66
 
 ## Repository-Local Rules
 
@@ -528,6 +528,8 @@ When modifying existing files:
 - Produce the smallest possible diff
 - Never remove existing code (defines, constants, helpers) unless directly required by the change; what the change itself leaves unused counts as required (ARCH-14)
 - Do not "tidy up" sibling code in a class you are touching. Adding default-initializers (`{0}`, `= 0`, `{}`) to existing members that were uninitialized before, normalising whitespace on neighbouring lines, or reordering declarations are all out of scope. Touch only the lines the change requires; defensive initialization sprayed across siblings is a reliable LLM-tell and reviewers will flag it.
+- Where a request can be read more than one way and the readings lead to different code, ask which one is meant before editing rather than taking the wider reading. An improvement you notice outside the request goes to the user as a suggestion, not into the diff.
+- Hand over complete code: no `...`, `TODO` or empty body standing in for logic the request needs, unless the user asked for a stub.
 
 ## Commit Conventions
 
