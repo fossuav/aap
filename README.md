@@ -4,12 +4,13 @@
 
 This project provides guidance documents for using Large Language Models (LLMs) to generate and modify code for the ArduPilot autopilot platform.
 
-Four usage modes are supported:
+Five usage modes are supported:
 
 1. **Claude Code** - Anthropic's CLI tool for interactive development with Claude
 2. **Codex** - OpenAI's coding agent for interactive repository work
 3. **Gemini CLI** - Google's CLI tool for interactive development with Gemini
-4. **Chat-based LLMs** - Traditional prompt-based code generation with any LLM
+4. **Google Antigravity** - Google's agentic development platform, as the app or the `agy` CLI
+5. **Chat-based LLMs** - Traditional prompt-based code generation with any LLM
 
 The playbooks contain rules and constraints that ensure generated code is safe, testable, and consistent with ArduPilot development standards. The architectural, style, logging and replay rules they hold code to are listed under [Architectural Rules](#architectural-rules).
 
@@ -244,6 +245,55 @@ curl -fsSL https://raw.githubusercontent.com/fossuav/aap/main/uninstall-gemini.s
 
 ---
 
+## **Google Antigravity Integration**
+
+[Google Antigravity](https://antigravity.google) loads one `GEMINI.md` on every turn: the one at the root of the workspace, truncated past 24,000 bytes. It never loads a `GEMINI.md` from a subfolder, so the root playbook is a condensed copy written to fit, and it tells the agent which subsystem playbook or reference to read before working in an area. Skills come from `.agents/skills/`, and the `agy` CLI offers each one as a slash command.
+
+Antigravity and the Gemini CLI both read `GEMINI.md`, so the two sets of playbooks install to the same paths. Install the one for the tool you use; the installer backs up any file it replaces.
+
+### Quick Start
+
+1. Install the playbooks into your ArduPilot repository:
+   ```bash
+   cd /path/to/ardupilot
+   curl -fsSL https://raw.githubusercontent.com/fossuav/aap/main/install-antigravity.sh | bash
+   ```
+
+2. Open the repository root as the workspace, or start `agy` there.
+
+### Installed Files
+
+The install script places the following files:
+
+| File | Purpose |
+|------|---------|
+| `GEMINI.md` | Condensed playbook loaded every turn: Antigravity environment, build system, architecture, C++ rules, commits, PRs |
+| `libraries/AP_Scripting/GEMINI.md` | Lua scripting patterns, applet structure, parameter system |
+| `libraries/AP_Scripting/GEMINI_CRSF_MENU.md` | CRSF (Crossfire) menu implementation |
+| `libraries/AP_Scripting/GEMINI_VEHICLE_CONTROL.md` | Vehicle control APIs, movement commands, RC input |
+| `libraries/AP_NavEKF3/GEMINI.md` | EKF3 summary pointing at the full reference |
+| `libraries/AP_HAL_ChibiOS/hwdef/GEMINI.md` | Board porting summary pointing at the full reference |
+| `ArduPlane/GEMINI.md` | Plane flight modes, log analysis, QuadPlane operations |
+| `Tools/autotest/GEMINI.md` | Autotest authoring conventions, event-wait patterns, Lua applet test patterns |
+| `.agents/references/CORE_PLAYBOOK.md` | The full playbook the root `GEMINI.md` condenses |
+| `.agents/references/AP_NavEKF3.md` | EKF3 navigation filter reference and analysis methodology |
+| `.agents/references/hwdef.md` | ChibiOS board porting and hwdef review rules |
+| `.agents/skills/*/` | The Codex skills and helper scripts with their paths rewritten, plus `/swd-debug` and an Antigravity `/aap-update` |
+
+`/pr-review` fans out with Antigravity subagents and keeps the Codex cross-check, which is a different model family from Antigravity's, so it needs the `codex` CLI installed; without it, run `/pr-review --no-codex`. The installer adds no permissions or hooks. Nothing blocks a push but the playbook's rule to ask first.
+
+Everything under `antigravity/` except `GEMINI.md`, the AP_NavEKF3 and hwdef summaries and the `aap-update` skill is generated from the Claude and Codex files by `antigravity/sync.py`. Re-run it after changing those, and bump the version in `antigravity/GEMINI.md` when the installed files change; `python3 antigravity/sync.py --check` exits 1 when anything has fallen behind.
+
+### Uninstalling
+
+To remove the Antigravity playbook files from ArduPilot:
+```bash
+cd /path/to/ardupilot
+curl -fsSL https://raw.githubusercontent.com/fossuav/aap/main/uninstall-antigravity.sh | bash
+```
+
+---
+
 ## **Chat-Based LLM Usage**
 
 For traditional chat-based LLMs (ChatGPT, Claude web, Gemini web, etc.), you can manually provide playbook context.
@@ -342,6 +392,16 @@ aap/
 │   │   └── autotest/
 │   │       └── AGENTS.md
 │   └── skills/                      # Codex skills and helper scripts
+├── antigravity/                     # Google Antigravity playbooks (GEMINI.md files)
+│   ├── GEMINI.md                    # Condensed root playbook, written to fit 24,000 bytes
+│   ├── ArduPlane/, Tools/autotest/, libraries/   # Subsystem playbooks (generated, except the
+│   │                                # AP_NavEKF3 and hwdef summaries)
+│   ├── references/                  # Installed as .agents/references/ (generated)
+│   │   ├── CORE_PLAYBOOK.md         # Full playbook, from claude/CLAUDE.md
+│   │   ├── AP_NavEKF3.md
+│   │   └── hwdef.md
+│   ├── skills/                      # Installed as .agents/skills/ (generated, except aap-update)
+│   └── sync.py                      # Regenerates the generated files; --check finds stale ones
 ├── gemini/                          # Gemini CLI playbooks (GEMINI.md files)
 │   ├── GEMINI.md                    # Root playbook (build, architecture, C++)
 │   └── libraries/AP_Scripting/      # Lua scripting playbooks
@@ -362,6 +422,8 @@ aap/
 ├── uninstall-codex.sh               # Remove Codex playbooks from ArduPilot
 ├── install-gemini.sh                # Install Gemini playbooks to ArduPilot
 ├── uninstall-gemini.sh              # Remove Gemini playbooks from ArduPilot
+├── install-antigravity.sh           # Install Antigravity playbooks to ArduPilot
+├── uninstall-antigravity.sh         # Remove Antigravity playbooks from ArduPilot
 ├── RULES_PROPOSED.md                # Architectural rules awaiting confirmation (not installed)
 ├── rules/                           # One page per confirmed rule (not installed)
 │   ├── <PREFIX>-<n>.md              # ARCH, STYLE, LOG, REPLAY; generated from the playbooks

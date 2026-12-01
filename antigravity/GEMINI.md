@@ -2,7 +2,7 @@
 
 This file provides guidance to Google Antigravity (`agy`) when working with code in this repository.
 
-**Playbook version:** 1.0.0
+**Playbook version:** 1.1.0
 
 ## Precedence and Repository-Local Rules
 
@@ -12,11 +12,11 @@ This file provides guidance to Google Antigravity (`agy`) when working with code
 
 ## Antigravity Environment and Usage
 
-- **Skills discovery:** Antigravity discovers skills in `.agents/skills/*/SKILL.md` (not `.claude/skills/` or `.codex/skills/`). Prefer installed skills and their Python scripts under `.agents/skills/<skill>/` over ad-hoc shell one-liners.
-- **24 KB rule limit & references:** Standalone `GEMINI.md` rule files are capped at 24,000 bytes (and share a 20,000-token rules budget). Full unabridged documentation and oversized subsystem playbooks live in `.agents/references/` (`CORE_PLAYBOOK.md`, `AP_NavEKF3.md`, `hwdef.md`). Read the relevant reference with `read_file` before modifying or reviewing those areas.
+- **Skills discovery:** Antigravity discovers skills in `.agents/skills/*/SKILL.md` (not `.claude/skills/` or `.codex/skills/`), and the CLI offers each as a slash command. Prefer installed skills and their Python scripts under `.agents/skills/<skill>/` over ad-hoc shell one-liners.
+- **What loads on its own:** Only this root `GEMINI.md` is loaded every turn, truncated past 24,000 bytes and sharing a 20,000-token rules budget with any upstream `AGENTS.md`. Antigravity never loads a `GEMINI.md` below the workspace folder, even while editing files there, so read the subsystem playbooks listed below with `read_file` yourself. The unabridged playbooks live in `.agents/references/` (`CORE_PLAYBOOK.md`, `AP_NavEKF3.md`, `hwdef.md`); read the relevant one before modifying or reviewing those areas.
 - **Terminal sandbox & sibling repos:** `read_file` reads outside the workspace directly. `run_command` runs in a sandbox restricted to the workspace, `/tmp`, and `<appDataDir>/brain/` with no network access. Always try sandboxed first; run only the single outside-workspace or network command (`gh`, `curl`, `git -C ../...`, worktrees in `../`) with `BypassSandbox: true`.
 - **Subagents & orchestration:** Use `invoke_subagent` (or `run_workflow` for multi-unit fan-out) for parallel commit reviews, cold reads, and codebase research. Use `update_steps` for multi-step tasks and `ask_question` for genuine design decisions.
-- **Push & history safety:** Never run `git push`, `git rebase`, `git reset`, `git commit --amend`, or `git clean` without explicit user confirmation in the current session. Note that `.claude/githooks/pre-push` only checks for a `claude` process ancestor, so `agy` pushes are not auto-blocked by that hook unless you ask first. Never pass `--no-verify` or alter `core.hooksPath`.
+- **Push & history safety:** Never run `git push`, `git rebase`, `git reset`, `git commit --amend`, or `git clean` without explicit user confirmation in the current session. Nothing installed for Antigravity blocks these commands: the Claude playbooks' `.claude/githooks/pre-push` gates only Claude sessions, so your confirmation is the only check. Never pass `--no-verify` or alter `core.hooksPath`.
 
 ## Available Skills (`.agents/skills/`)
 
@@ -127,7 +127,7 @@ Full rationale and examples are in `.agents/references/CORE_PLAYBOOK.md`.
 - **Parameters:** `@Param`, `@DisplayName`, `@Description`, `@Values`/`@Bitmask`, `@Range`, `@Units`, `@Increment`, `@User`, `@RebootRequired`, `@Vehicles`; full name <= 16 chars; never change an existing `AP_GROUPINFO` index.
 - **LOG-1..6:** (1) Append log fields at end; short stable names; doc every new message. (2) `GCS_SEND_TEXT()` only (never `printf`), rare, rate-limited, actionable. (3) Libraries log their own state under their own log bit. (4) State bandwidth cost; do not log unused lanes/features. (5) Monotonic `TimeUS`; older samples carry their own sample timestamp. (6) Report configured backend startup failures without flooding unconfigured features or blocking boot.
 - **REPLAY-1..4:** (1) Extend existing DAL messages at end with explicit alignment padding and zero=old-behaviour. (2) Keep retired DAL fields as `unused`, never reuse. (3) Everything EKF reads at runtime enters through `AP_DAL`. (4) Infrequently changing config gets its own DAL message written on change and log start.
-- **Surgical Modification:** Smallest diff strictly in scope; never tidy sibling code, normalize adjacent whitespace, or add `{0}`/`= 0` to existing members; keep `AP_<FEATURE>_ENABLED` guards; never modify `modules/`.
+- **Surgical Modification:** Smallest diff strictly in scope; never tidy sibling code, normalize adjacent whitespace, or add `{0}`/`= 0` to existing members; keep `AP_<FEATURE>_ENABLED` guards; never modify `modules/`. Where a request can be read more than one way and the readings lead to different code, ask which is meant before editing; offer improvements outside the request instead of making them. Hand over complete code: no `...`, `TODO` or empty body standing in for logic the request needs, unless a stub was asked for.
 
 ## Commit Conventions and Git Safety
 

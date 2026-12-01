@@ -3,7 +3,7 @@
 Reference guide for working with the EKF3 navigation filter in ArduPilot.
 
 > **Read `.agents/references/AP_NavEKF3.md` before modifying or analyzing EKF3.**
-> Antigravity caps `GEMINI.md` files at 24,000 bytes, so the full 77 KB EKF3 playbook
+> This file is only a summary, and the full 77 KB EKF3 playbook
 > (ground effect, accel bias inhibition, hover Z-bias, gyro bias without yaw, known
 > issues, mag cal, lane switching, DCM fallback, GPS-denied flight, and log tools)
 > lives in `.agents/references/AP_NavEKF3.md`. Use `read_file` on the relevant

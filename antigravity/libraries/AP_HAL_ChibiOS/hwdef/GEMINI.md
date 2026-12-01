@@ -3,7 +3,7 @@
 Reference guide for ChibiOS board definitions (`hwdef.dat`, `hwdef-bl.dat`, bootloaders, and board READMEs).
 
 > **Read `.agents/references/hwdef.md` before creating or reviewing an hwdef.**
-> Antigravity caps `GEMINI.md` files at 24,000 bytes, so the full 63 KB board porting
+> This file is only a summary, and the full 63 KB board porting
 > playbook (pin mapping, DMA verification, BIDIR/bdshot rules, SPI/IMU conventions,
 > standard README text blocks, and hardware review checklist) lives in
 > `.agents/references/hwdef.md`. Use `read_file` on it before starting.
