@@ -1047,6 +1047,23 @@ def _has_tracked_changes():
     return bool(out.strip())
 
 
+def _stash_top():
+    """Commit hash of the newest stash entry, or None if there is none."""
+    proc = run(["git", "rev-parse", "-q", "--verify", "refs/stash"])
+    return proc.stdout.strip() or None
+
+
+def _stash_entry(sha):
+    """The `stash@{n}` name of the entry with commit `sha`, or None if it has
+    gone. Entries shift down as others are pushed, so look it up by hash rather
+    than assuming it is still on top."""
+    proc = run(["git", "stash", "list", "--format=%H"])
+    for i, entry in enumerate(proc.stdout.split()):
+        if entry == sha:
+            return f"stash@{{{i}}}"
+    return None
+
+
 def cmd_prepare(args):
     if not Path(".git").exists():
         sys.exit("Not in a git repository root.")
@@ -1065,13 +1082,24 @@ def cmd_prepare(args):
 
     original_ref, is_detached = _current_ref()
 
-    stashed = False
+    # `git stash push` succeeds without making an entry when the only change is
+    # one it cannot save, such as a submodule pointer, so only a new entry on
+    # top counts as ours. Popping on the strength of the exit code alone popped
+    # whatever older stash the user had on top.
+    stash_sha = None
     if _has_tracked_changes():
+        before = _stash_top()
         msg = f"hwdef-check: auto-stash for PR {args.pr}"
         proc = run(["git", "stash", "push", "-m", msg])
         if proc.returncode != 0:
             sys.exit(f"git stash push failed: {proc.stderr.strip()}")
-        stashed = True
+        after = _stash_top()
+        if after is not None and after != before:
+            stash_sha = after
+        if _has_tracked_changes():
+            print("Note: tracked changes git cannot stash (e.g. a submodule "
+                  "pointer) are left in place.")
+    stashed = stash_sha is not None
 
     pr_branch = f"hwdef-check-pr{args.pr}"
     gh_cmd = ["gh", "pr", "checkout", str(args.pr), "--branch", pr_branch]
@@ -1080,8 +1108,9 @@ def cmd_prepare(args):
     proc = subprocess.run(gh_cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         # Roll back the stash so the user is left where they started.
-        if stashed:
-            subprocess.run(["git", "stash", "pop"], capture_output=True, text=True)
+        entry = _stash_entry(stash_sha) if stashed else None
+        if entry:
+            run(["git", "stash", "pop", entry])
         sys.exit(
             "gh pr checkout failed — leaving working tree as it was.\n"
             f"  cmd: {' '.join(gh_cmd)}\n"
@@ -1094,6 +1123,7 @@ def cmd_prepare(args):
         "is_detached":  is_detached,
         "pr_branch":    pr_branch,
         "stashed":      stashed,
+        "stash_sha":    stash_sha,
     }, indent=2))
 
     print(f"Prepared review of PR {args.pr}")
@@ -1134,16 +1164,28 @@ def cmd_restore(args):
     else:
         print(f"Warning: could not delete {pr_branch}: {proc.stderr.strip()}")
 
-    # 3. Pop the stash, if we made one.
+    # 3. Pop the stash, if we made one, by hash: never whatever is on top.
     if state.get("stashed"):
-        proc = run(["git", "stash", "pop"])
+        sha = state.get("stash_sha")
+        entry = _stash_entry(sha) if sha else None
+        if entry is None:
+            # A state file from before stash_sha was recorded, or the entry
+            # was dropped since. Popping the top entry could apply someone
+            # else's stash, so leave the stash list alone.
+            print("Not popping: the auto-stash `prepare` recorded is not in "
+                  "`git stash list`.")
+            print(f"Look for \"hwdef-check: auto-stash for PR {state['pr']}\" "
+                  "there and pop it by hand if it is.")
+            STATE_FILE.unlink()
+            return 1
+        proc = run(["git", "stash", "pop", entry])
         if proc.returncode != 0:
-            print("git stash pop failed (likely a merge conflict):")
+            print(f"git stash pop {entry} failed (likely a merge conflict):")
             print(f"  {proc.stderr.strip()}")
             print("Your stashed changes are still in `git stash list` — resolve by hand.")
             # Don't delete the state file; the user may want to know what we did.
             return 1
-        print("Popped auto-stash (tracked changes restored)")
+        print(f"Popped auto-stash {entry} (tracked changes restored)")
 
     STATE_FILE.unlink()
     print("hwdef-check state cleared.")

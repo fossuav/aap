@@ -58,6 +58,7 @@ python3 .agents/skills/hwdef-check/hwdef_check.py prepare --pr <PR> [--repo <own
 - refuse if a previous `hwdef-check` session was not torn down (state file at `.git/hwdef-check-state.json` — instruct the user to run `restore` first);
 - record the current branch (or HEAD SHA if detached) and whether the tree was dirty;
 - stash *tracked* changes only (not `--include-untracked`, so the user's `.agents/` directory is left alone);
+- record the stash by its hash, and only when `git stash push` actually made an entry: a submodule pointer change cannot be stashed, so it stays in place and no stash is recorded;
 - run `gh pr checkout <PR> --branch hwdef-check-pr<PR>` to fetch the PR ref and switch to a local branch with a predictable name;
 - write a sidecar `.git/hwdef-check-state.json` describing how to undo all of the above.
 
@@ -182,7 +183,7 @@ python3 .agents/skills/hwdef-check/hwdef_check.py restore
 
 - `git checkout <original ref>` — back to the user's branch (or detached SHA)
 - `git branch -D hwdef-check-pr<PR>` — drop the temporary local branch
-- `git stash pop` — only if `prepare` made an auto-stash
+- `git stash pop` of the entry `prepare` made, found by its hash, never whatever is on top; if that entry has gone, `restore` pops nothing and says so
 
 If `restore` exits non-zero (e.g. the original ref can't be checked out because the build dropped new tracked files, or the stash pop hits a conflict), surface the message verbatim. The sidecar file is intentionally **kept** in that case so the user can re-run `restore` once they've resolved the issue.
 
