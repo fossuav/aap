@@ -83,6 +83,22 @@ Check:   for each reference a switch or reset adopts, what it was learned
          from, and what independent evidence fixes their shared offset.
 Status:  proposed 2026-11-25 from a customer log's Replay A/B
 
+### ARCH-30: A stage a controller bypasses restarts at the demand or at the vehicle, not between
+
+When a controller skips a stateful stage - input shaping, a filter, a
+trajectory generator - its reset leaves the stage at one consistent state:
+the demand at rest, or the vehicle's measured state. Seeding the demand
+together with the motion towards it counts the error twice and carries the
+stage past the demand when it runs again.
+
+Example: a flying wing, 2026-12-05: Plane's pitch shaper, reset to the
+         demand moving at error/tau while the controller took the wing for
+         inverted, ran its target to -67 deg and flew the wing in.
+Check:   for each path that skips a stateful stage, what its reset leaves
+         the state at, and whether the stage can pass the demand on its
+         first steps after it runs again.
+Status:  proposed 2026-12-05 from the flight wing's TAKEOFF crash
+
 ## Confirmed
 
 - **REPLAY-1 to REPLAY-4** - confirmed 2026-11-14 from the user, without their
