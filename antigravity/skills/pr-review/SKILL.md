@@ -514,5 +514,5 @@ thread.
 
 - **It does not post anything to GitHub.** No comments, no reviews, no PR body edits. It reads the PR and writes to your working tree. Posting is a separate, explicit request.
 - **It does not push.** Pushing, rebasing and amending are the user's call, asked for each time. The skill fixes the working tree and stops.
-- **It does not create the PR.** Drafting the PR body is ordinary work under the Pull Requests section of `GEMINI.md` (follow `.github/PULL_REQUEST_TEMPLATE.md`, trim the checklist, no AI attribution).
+- **It does not create the PR.** Drafting the PR body is ordinary work under the Pull Requests section of `GEMINI.md` (follow `.github/PULL_REQUEST_TEMPLATE.md`, keep its checklist, no AI attribution).
 - **It is not a substitute for review.** It is a way to arrive at review having already fixed what a maintainer would have spent their time on.

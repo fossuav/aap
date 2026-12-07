@@ -500,5 +500,5 @@ thread.
 
 - **It does not post anything to GitHub.** No comments, no reviews, no PR body edits. It reads the PR and writes to your working tree. Posting is a separate, explicit request.
 - **It does not push.** Every push, rebase and amend stays behind the `/prepare-for-push` grant and the git pre-push hook. The skill asks; the user authorises.
-- **It does not create the PR.** Drafting the PR body is ordinary work under the Pull Requests section of `CLAUDE.md` (follow `.github/PULL_REQUEST_TEMPLATE.md`, trim the checklist, no Claude attribution).
+- **It does not create the PR.** Drafting the PR body is ordinary work under the Pull Requests section of `CLAUDE.md` (follow `.github/PULL_REQUEST_TEMPLATE.md`, keep its checklist, no Claude attribution).
 - **It is not a substitute for review.** It is a way to arrive at review having already fixed what a maintainer would have spent their time on.

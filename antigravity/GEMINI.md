@@ -2,7 +2,7 @@
 
 This file provides guidance to Google Antigravity (`agy`) when working with code in this repository.
 
-**Playbook version:** 1.1.0
+**Playbook version:** 1.1.1
 
 ## Precedence and Repository-Local Rules
 
@@ -142,7 +142,7 @@ Full rationale and examples are in `.agents/references/CORE_PLAYBOOK.md`.
 
 ## Pull Requests, Writing for Reviewers, and Diagnosing from Logs
 
-- **Before PR / Push:** Run `/pr-review` before opening a PR (`--quick` for targeted review fixes); follow `.github/PULL_REQUEST_TEMPLATE.md` (trim irrelevant checklist items); list parameter changes and flash cost; check CI (`Tools/scripts/check_branch_conventions.py`). Use `gh api -X PATCH repos/ArduPilot/ardupilot/pulls/<N>` instead of `gh pr edit` (fails on classic-projects deprecation).
+- **Before PR / Push:** Run `/pr-review` before opening a PR (`--quick` for targeted review fixes); follow `.github/PULL_REQUEST_TEMPLATE.md` (keep every checklist item; `- :x:` the ones that can never apply under `Not applicable:`; never tick "Checked by a human programmer"); list parameter changes and flash cost; check CI (`Tools/scripts/check_branch_conventions.py`). Use `gh api -X PATCH repos/ArduPilot/ardupilot/pulls/<N>` instead of `gh pr edit` (fails on classic-projects deprecation).
 - **Writing for Reviewers (commit bodies, PR descriptions, comments):**
   - Open with what the user does, what goes wrong, and what the change does (no internal identifiers in opening paragraph; second person for the failure, third person elsewhere; no first-person chat style).
   - Keep above-the-fold PR prose around 200-400 words (500 max); put secondary tables, rejected alternatives, and untouched-state enumerations under the Description detail heading.
