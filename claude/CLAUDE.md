@@ -636,7 +636,7 @@ Consequences for how you work:
 - **Keep the template's checklist, and cross out only what can never apply.** An unticked box tells the reviewer what was not done, and the list reminds them what to think about (peterbarker, #35552: "the unchecked boxes add information"). Copy every item, in the template's wording:
   - `[x]` for what is true of the PR now;
   - `[ ]` for what is not true yet, in the template's order, including anything that could still become true before merge (a hardware test, logs on request);
-  - an item that can never be true of this change - "Non-functional change" on a behaviour change, "Logs attached" on a tooling-only change - goes after the list under `Not applicable:`, as a list item `- :x: <item>`. The `:x:` shortcode renders as a red cross and keeps the source ASCII; a list item, because bare lines join into one paragraph.
+  - an item that can never be true of this change - "Non-functional change" on a behaviour change, "Logs attached" on a tooling-only change - goes after the list under `Not applicable:`, as a list item `- :x: <item>`. The `:x:` shortcode renders as a red cross and keeps the source ASCII; a list item, because bare lines join into one paragraph. Put a lead-in line such as `Testing:` between this list and any bullets that follow it, or GitHub folds them into the same list.
 
   Never tick "Checked by a human programmer": leave it `[ ]` for the human author, since an agent cannot make that claim.
 - **Keep the rest of the template intact:** Summary / description / testing sections from the template should still be filled in.
