@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Playbook version:** 1.7.78
+**Playbook version:** 1.7.79
 
 ## Repository-Local Rules
 
@@ -512,14 +512,14 @@ uint32_t val = (payload[1] << 8) | payload[0];
 // @Range: 200 8000
 AP_Int16 rtl_alt;
 ```
-Use every annotation that applies: `@Units`, `@Range`, `@Increment`, `@Values` or `@Bitmask`, `@RebootRequired`, and `@Vehicles` for a vehicle-specific one. A parameter's full name, prefix included, is at most 16 characters.
+Use every annotation that applies: `@Units`, `@Range`, `@Increment`, `@Values` or `@Bitmask`, `@RebootRequired`, and `@Vehicles` for a vehicle-specific one. A parameter's full name, prefix included, is at most 16 characters. The `@Description` says what the `@DisplayName` cannot - what the setting changes in flight, when to change it - rather than restating the name.
 
 **Code Comments:**
 - Match the comment density of the surrounding file. If the neighbouring functions are uncommented or use one-line comments, do not add a paragraph to yours. New comments that stand out from the existing style are the clearest sign code was machine-written.
 - A multi-line comment on a one- or two-line change is a red flag. Cut it to a single line stating the non-obvious "why", or delete it.
 - Describe every method in both places, split by length: a short one-line purpose comment above the declaration in the `.h`, and the longer description - what it does, its inputs and units, the edge cases and the non-obvious why - above the definition in the `.cpp`. Maintainers ask for this (rmackay9 on #34208: "a description above each method in both the .h and .cpp"). Do not repeat the explanation at call sites or across files.
 - Inside a function body, comment only what the code cannot say itself. A trivial getter, setter or wrapper defined inline in the header needs only its one-line comment.
-- Comments explain "why", not "what". Never narrate what the next line does or record development process ("now we add", "changed to", "previously this was").
+- Comments explain "why", not "what". Never narrate what the next line does, restate the name of the function or member below, or record development process ("now we add", "changed to", "previously this was").
 - ASCII only: write `-`, `->`, `"`, `...`. Never use em-dashes, en-dashes, arrows, smart quotes, or the ellipsis character in comments or strings.
 - New `.h` and `.cpp` files should start with GPLv3 license and purpose description.
 
@@ -673,6 +673,8 @@ These rules apply to **commit message bodies, PR descriptions, and PR comments**
   - Use backticks sparingly, only where an identifier would otherwise be ambiguous, not around every symbol.
   - ASCII punctuation only: `-`, `--`, `"`, `...`. No em-dashes, en-dashes, arrows, smart quotes, or ellipsis characters.
   - Do not template every item as a uniform problem/solution pair. Vary sentence structure the way a person would.
+  - No slogan shapes: "it's not just X, it's Y", a contrast set up against something nobody claimed, or a run of three short parallel fragments. Say the point once, plainly.
+  - Avoiding these by rote makes a style of its own, as recognisable as the one it replaces. Compare the text with two or three recent merged commits or PRs by maintainers in the same subsystem, not only with this list, and match their length, structure and register.
 - **Do not hard-wrap PR descriptions or PR comments.** GitHub renders them as markdown and soft-wraps to the reader's width, so manual line breaks just read as ragged. Write one line per paragraph and one line per bullet. The exception is commit message bodies and in-repo `README.md` files: keep those wrapped to ~75 columns to match the repo's convention.
 - **Authorship attribution:**
   - **Commit messages and PR descriptions:** must read as authored by the human contributor. Do **not** include `Co-Authored-By: Claude`, "Generated with Claude Code", robot emoji markers, or any other Claude attribution. `.claude/settings.json` switches this off at source through `attribution` (empty `commit` and `pr` text, `sessionUrl` false, which also drops the `Claude-Session` trailer). If a session still hands you attribution lines to add, that settings file predates the key - re-run the installer or `/aap-update`, and do not add them meanwhile.

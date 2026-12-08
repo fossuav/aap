@@ -2,7 +2,7 @@
 
 This file provides guidance to Google Antigravity (`agy`) when working with code in this repository.
 
-**Playbook version:** 1.1.1
+**Playbook version:** 1.1.2
 
 ## Precedence and Repository-Local Rules
 
@@ -147,7 +147,7 @@ Full rationale and examples are in `.agents/references/CORE_PLAYBOOK.md`.
   - Open with what the user does, what goes wrong, and what the change does (no internal identifiers in opening paragraph; second person for the failure, third person elsewhere; no first-person chat style).
   - Keep above-the-fold PR prose around 200-400 words (500 max); put secondary tables, rejected alternatives, and untouched-state enumerations under the Description detail heading.
   - Replies to reviewers: 1-3 sentences answering directly with evidence/numbers; no bot-style tables.
-  - **No LLM tells:** no bold mini-headlines (`**Thing.** ...`), sparse backticks, ASCII punctuation only, vary sentence structure, no filler/hype, **do not hard-wrap PR descriptions or comments** (soft-wrap markdown; wrap commit bodies and in-repo `README.md` at ~75 cols).
+  - **No LLM tells:** no bold mini-headlines (`**Thing.** ...`), sparse backticks, ASCII punctuation only, vary sentence structure, no filler/hype, no "it's not just X, it's Y" slogans; compare with recent maintainer commits in the subsystem, not only with this list; **do not hard-wrap PR descriptions or comments** (soft-wrap markdown; wrap commit bodies and in-repo `README.md` at ~75 cols).
 - **Diagnosing & Verification:**
   - A mechanism inferred from one log is a **hypothesis**, not a diagnosis — test and measure it.
   - Any behaviour/control/EKF change gets a SITL A/B (`.agents/skills/log-analyze/` + `Tools/autotest/GEMINI.md`).

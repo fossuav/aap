@@ -63,13 +63,17 @@ local menu_definition = {
 ```lua
 local crsf_helper = require('crsf_helper')
 
--- Callbacks receive the new value
+-- Callbacks receive the new value (a SELECTION gets the option's text).
+-- Apply it: the transmitter already shows it, so it needs no GCS message.
+local mode = "Off"
+local speed_pct = 50
+
 local function on_mode_change(new_mode)
-    gcs:send_text(6, "Mode: " .. new_mode)
+    mode = new_mode
 end
 
 local function on_speed_change(new_speed)
-    gcs:send_text(6, "Speed: " .. tostring(new_speed))
+    speed_pct = new_speed
 end
 
 local function on_calibrate(action)
