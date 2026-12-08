@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Playbook version:** 1.7.77
+**Playbook version:** 1.7.78
 
 ## Repository-Local Rules
 
@@ -601,8 +601,13 @@ Consequences for how you work:
 - Rebasing a PR does **not** imply permission to push it. Ask separately.
 - Never use `git push --no-verify`, and never touch `core.hooksPath` or the
   `push-authorization` token file. `pre_bash_check.py` blocks all three, including
-  when they are buried inside a script passed to an interpreter. Wrapping a
-  guarded command in a helper script does not get it past the hook.
+  when they are buried inside a script passed to an interpreter, behind `git -C`,
+  or set for one command with `git -c`. Wrapping a guarded command in a helper
+  script does not get it past the hook.
+- `gh pr merge`, `gh pr update-branch`, `gh repo sync` and `gh api` writes to a
+  branch's refs or files move a branch on GitHub without a push, so the pre-push
+  hook never sees them and no grant covers them. The hook refuses them; ask the
+  user to run them.
 - The hook needs `core.hooksPath` pointed at it once per clone or sibling checkout:
   `git config core.hooksPath .claude/githooks`. It is local git config, so a clone
   does not carry it. Verify with `git rev-parse --git-path hooks`.

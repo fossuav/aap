@@ -12,6 +12,10 @@ Enforces:
 - No git rebase (squash) without explicit permission
 - No bypassing the git pre-push hook (--no-verify / core.hooksPath tampering)
 - No hiding a guarded command inside a script passed to an interpreter
+- No gh command that moves a branch on GitHub without a git push
+
+Every check also runs with git's own options (-C DIR, -c KEY=VALUE, --git-dir
+and the like) taken out, so "git -C DIR rebase" is checked as "git rebase".
 """
 import os
 import sys
@@ -66,6 +70,45 @@ def _allows(op):
         return False
     ops = tok.get("operations", ["push"])
     return op in ops or "*" in ops
+
+
+# One shell word, quotes included: -C "$dir" and -c 'a=b' are each one argument.
+_WORD = r'''(?:"[^"]*"|'[^']*'|[^\s;&|()"'])+'''
+# The options git takes before its command. The long ones that may take their
+# value as the next word are listed; any other option is a flag, or carries its
+# value after "=".
+_GIT_OPTION = (r'(?:-[Cc]\s*' + _WORD
+               + r'|--(?:git-dir|work-tree|namespace|super-prefix|config-env|attr-source)'
+               + r'(?:=|\s+)' + _WORD
+               + r'|--?[A-Za-z][\w-]*(?:=' + _WORD + r')?)')
+# Not after a dot or a dash, so ".git -la" and "foo-git -x" are left alone,
+# while /usr/bin/git still counts.
+_GIT_OPTIONS = re.compile(r'(?<![.\w-])git((?:\s+' + _GIT_OPTION + r')+)(?=\s)')
+
+
+def strip_git_options(command):
+    """The command with git's own options removed, so the checks see its command.
+
+    Every check matches "git <command>", which "git -C DIR rebase" and
+    "git -c core.hooksPath=/dev/null push" used to get past. A backslash line
+    continuation is joined first for the same reason. Only the copy the checks
+    read is changed.
+    """
+    command = command.replace("\\\n", " ")
+    return _GIT_OPTIONS.sub("git", command)
+
+
+def run_check(check, command):
+    """Run a check on the command as written, then with git's options removed.
+
+    Both forms are needed: the options hide the command from the checks, and
+    check_hook_bypass looks for one of the options themselves.
+    """
+    error = check(command)
+    if error:
+        return error
+    plain = strip_git_options(command)
+    return check(plain) if plain != command else None
 
 
 def check_git_clean(command):
@@ -206,20 +249,26 @@ def check_hook_bypass(command):
         )
     # Only writes that would disable the guard matter. Reading the value back is
     # how you verify the wiring, and pointing it AT .claude/githooks is what the
-    # installer does to switch the guard on.
-    if re.search(r'\bgit\s+config\b[^|;&]*\bcore\.hooksPath\b', command):
+    # installer does to switch the guard on. Git config keys ignore case.
+    hooks_path = "BLOCKED: redirecting or unsetting core.hooksPath disables the git\n" \
+                 "pre-push hook. Ask the user before touching the hook configuration.\n"
+    if re.search(r'\bgit\s+config\b[^|;&]*\bcore\.hooksPath\b', command, re.I):
         for part in re.split(r'[|;&]', command):
-            if 'core.hooksPath' not in part or 'git' not in part:
+            if not re.search(r'core\.hooksPath', part, re.I) or 'git' not in part:
                 continue
             if re.search(r'--(get|get-all|get-regexp|list)\b', part):
                 continue
-            if re.search(r'\bcore\.hooksPath\s+["\']?\.claude/githooks["\']?\s*$', part):
+            if re.search(r'\bcore\.hooksPath\s+["\']?\.claude/githooks["\']?\s*$', part, re.I):
                 continue
-            return (
-                "BLOCKED: redirecting or unsetting core.hooksPath disables the git\n"
-                "pre-push hook. Ask the user before touching the hook configuration.\n"
-                "(Reading it, or setting it to .claude/githooks, is fine.)"
-            )
+            return hooks_path + "(Reading it, or setting it to .claude/githooks, is fine.)"
+    # A value given for one command outranks the repository's own config, so
+    # "git -c core.hooksPath=/dev/null" runs no hook at all, and so do the
+    # GIT_CONFIG_KEY_n and GIT_CONFIG_PARAMETERS variables.
+    if (re.search(r'\bgit\b[^|;&]*?\s(?:-c\s*|--config-env[=\s]+)["\']?core\.hooksPath\b',
+                  command, re.I)
+            or (re.search(r'\bGIT_CONFIG_(?:KEY_\d+|PARAMETERS)\b', command)
+                and re.search(r'core\.hooksPath', command, re.I))):
+        return hooks_path + "Setting it for a single command counts too."
     # The pre-push hook uses these markers to tell a Claude-originated push from
     # a human one, so that the user is never asked for a token in their own
     # terminal. Process ancestry is the primary signal and cannot be forged from
@@ -248,6 +297,49 @@ def check_hook_bypass(command):
             "/prepare-for-push. Do not create, edit, or copy it directly."
         )
     return None
+
+
+# GitHub API endpoints that move a branch or write to it, and the GraphQL
+# mutations that do the same.
+_GH_BRANCH_ENDPOINT = re.compile(
+    r'/git/refs\b|/contents/|/merges\b|/merge-upstream\b'
+    r'|/pulls/[^/\s]+/(?:merge|update-branch)\b')
+_GH_API_WRITE = re.compile(
+    r'(?:-X|--method)[=\s]*["\']?(?:PUT|POST|PATCH|DELETE)\b'
+    r'|\s(?:-[fF]|--field|--raw-field|--input)\b', re.I)
+_GH_BRANCH_MUTATION = re.compile(
+    r'\b(?:updateRefs?|createRef|deleteRef|createCommitOnBranch|mergeBranch'
+    r'|mergePullRequest|updatePullRequestBranch|enablePullRequestAutoMerge)\b')
+
+
+def check_gh_branch_write(command):
+    """Block gh commands that change a branch on GitHub without a git push.
+
+    The pre-push hook only sees the pushes git makes. Merging a PR, updating its
+    branch from the base, syncing a fork, or writing refs and files through the
+    API moves a branch on GitHub directly, so no grant can cover it.
+    """
+    if not re.search(r'\bgh\b', command):
+        return None
+    what = None
+    m = re.search(r'\bgh\s+pr\s+(?:(?:-R\s*|--repo[=\s]+)\S+\s+)?(merge|update-branch)\b',
+                  command)
+    if m:
+        what = "gh pr " + m.group(1)
+    elif re.search(r'\bgh\s+repo\s+sync\b', command):
+        what = "gh repo sync"
+    elif re.search(r'\bgh\s+api\b', command):
+        if _GH_BRANCH_ENDPOINT.search(command) and _GH_API_WRITE.search(command):
+            what = "a gh api write to a branch"
+        elif re.search(r'\bgraphql\b', command) and _GH_BRANCH_MUTATION.search(command):
+            what = "a gh api graphql mutation of a branch"
+    if not what:
+        return None
+    return (
+        "BLOCKED: %s changes a branch on GitHub without a git push, so the\n"
+        "pre-push hook never sees it and no /prepare-for-push grant covers it.\n"
+        "Ask the user to run it themselves." % what
+    )
 
 
 # Interpreters that take a script path and run whatever is inside it. Wrapping a
@@ -318,7 +410,7 @@ def check_script_contents(command):
                 if not line or line.startswith("#"):
                     continue
                 for check in _SCRIPT_CHECKS:
-                    error = check(line)
+                    error = run_check(check, line)
                     if error:
                         return (
                             "BLOCKED: %s line %d contains a command that requires\n"
@@ -353,6 +445,7 @@ def main():
         check_rebase_or_squash,
         check_commit_coauthor,
         check_hook_bypass,
+        check_gh_branch_write,
     ]
 
     # Run checks in priority order
@@ -364,9 +457,10 @@ def main():
         check_commit_coauthor,
         check_commit_prefix,
         check_hook_bypass,
+        check_gh_branch_write,
         check_script_contents,
     ]:
-        error = check(command)
+        error = run_check(check, command)
         if error:
             print(error, file=sys.stderr)
             sys.exit(2)

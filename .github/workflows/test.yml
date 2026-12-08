@@ -1,0 +1,35 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Bash guard verdicts
+        run: python3 tests/test_pre_bash_check.py
+
+      - name: Antigravity files match their sources
+        run: python3 antigravity/sync.py --check
+
+      - name: Python syntax
+        # ast.parse writes no __pycache__ into the tree
+        run: |
+          python3 -c "import ast, sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]" \
+            $(git ls-files '*.py') claude/githooks/pre-push
+
+      - name: Shell syntax
+        # bash -n takes one script; the rest would be its arguments
+        run: for f in $(git ls-files '*.sh'); do bash -n "$f"; done

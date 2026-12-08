@@ -93,15 +93,20 @@ install_file "$REPO_URL/Tools/autotest/CLAUDE.md" "Tools/autotest/CLAUDE.md"
 # playbook ships permission/hook changes, the user updates it deliberately:
 # compare against the canonical copy and merge what they want.
 #
-# The attribution keys are the one exception: the playbook forbids Claude
-# attribution in commits and PR descriptions, but an older settings.json simply
-# has no opinion on it, so Claude Code keeps adding the trailers. The patch below
-# only ever writes the disabling values, never turns attribution on, and leaves
-# a .bak behind.
+# Two narrow patches are the exception, each only ever making the file stricter
+# and leaving a .bak behind:
+# - The attribution keys: the playbook forbids Claude attribution in commits and
+#   PR descriptions, but an older settings.json simply has no opinion on it, so
+#   Claude Code keeps adding the trailers. Only the disabling values are written.
+# - The playbook's own Bash guard (the PreToolUse entry running pre_bash_check.py):
+#   its "Bash" matcher becomes "Bash|Monitor", since the Monitor tool runs shell
+#   commands too, and it gains onFailure "block" so a guard that crashes refuses
+#   the command instead of letting it through. A matcher or onFailure the user
+#   set to anything else is left alone.
 mkdir -p .claude
 dst=".claude/settings.json"
 if [[ -f "$dst" ]]; then
-    echo "  Note: .claude/settings.json already exists, not overwriting permissions or hooks (they are user-managed)"
+    echo "  Note: .claude/settings.json already exists, not overwriting it (permissions and hooks are user-managed)"
     echo "  To adopt playbook changes, diff it against $REPO_URL/settings.json and merge by hand"
     if command -v python3 &> /dev/null; then
         python3 - "$dst" <<'PYEOF' || true
@@ -114,11 +119,13 @@ try:
     with open(path) as f:
         settings = json.load(f)
 except Exception as exc:
-    print("  Note: could not read %s to check attribution (%s)" % (path, exc))
+    print("  Note: could not read %s to check attribution and the Bash guard (%s)" % (path, exc))
     sys.exit(0)
 
 if not isinstance(settings, dict):
     sys.exit(0)
+
+changes = []
 
 attribution = settings.get("attribution")
 if not isinstance(attribution, dict):
@@ -127,25 +134,45 @@ if not isinstance(attribution, dict):
 if (attribution.get("commit") == "" and attribution.get("pr") == ""
         and attribution.get("sessionUrl") is False):
     print("  Attribution already disabled in %s" % path)
-    sys.exit(0)
-
-if (attribution.get("commit") or attribution.get("pr")
+elif (attribution.get("commit") or attribution.get("pr")
         or attribution.get("commitTrailers") is True
         or settings.get("includeCoAuthoredBy") is True):
     print("  Note: %s asks for Claude attribution, leaving it alone" % path)
-    sys.exit(0)
+else:
+    attribution.update({"commit": "", "pr": "", "sessionUrl": False})
+    settings["attribution"] = attribution
+    changes.append("disabled Claude commit and PR attribution")
 
-attribution.update({"commit": "", "pr": "", "sessionUrl": False})
-settings["attribution"] = attribution
+hooks = settings.get("hooks")
+groups = hooks.get("PreToolUse") if isinstance(hooks, dict) else None
+for group in groups if isinstance(groups, list) else []:
+    if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
+        continue
+    guard = [h for h in group["hooks"] if isinstance(h, dict)
+             and "pre_bash_check.py" in str(h.get("command", ""))]
+    if not guard:
+        continue
+    if group.get("matcher") == "Bash":
+        group["matcher"] = "Bash|Monitor"
+        changes.append("the Bash guard now checks Monitor commands too")
+    for h in guard:
+        if "onFailure" not in h:
+            h["onFailure"] = "block"
+            if "a Bash guard that fails now blocks the command" not in changes:
+                changes.append("a Bash guard that fails now blocks the command")
+
+if not changes:
+    sys.exit(0)
 shutil.copyfile(path, path + ".bak")
 with open(path, "w") as f:
     json.dump(settings, f, indent=2)
     f.write("\n")
 print("  Backed up existing %s to %s.bak" % (path, path))
-print("  Disabled Claude commit and PR attribution in %s" % path)
+for change in changes:
+    print("  %s: %s" % (path, change))
 PYEOF
     else
-        echo "  Note: python3 not found, cannot check the attribution setting in $dst"
+        echo "  Note: python3 not found, cannot check the attribution and Bash guard settings in $dst"
     fi
 else
     download_file "$REPO_URL/settings.json" "$dst"
@@ -302,8 +329,10 @@ echo "  - /aap-update     - Check for and install playbook updates"
 echo "  - /prepare-for-push - Authorise Claude to push named branches (you invoke this)"
 echo ""
 echo "  Hooks (rule enforcement):"
-echo "  - pre_bash_check  - Blocks git clean, bad commit messages, and unauthorised"
-echo "                      push/rebase/reset/amend, including inside helper scripts"
+echo "  - pre_bash_check  - Blocks git clean, bad commit messages, unauthorised"
+echo "                      push/rebase/reset/amend (also behind git -C or -c, and"
+echo "                      inside helper scripts), and gh commands that move a"
+echo "                      branch on GitHub without a push"
 echo "  - post_edit_check - Warns about printf() in C++ code"
 echo "  - githooks/pre-push - Git-level guard: refuses any push without a grant from"
 echo "                      /prepare-for-push, and always refuses force-push to master"

@@ -1,0 +1,68 @@
+# Cases for test_pre_bash_check.py: EXPECT COMMAND, one per line.
+#
+# EXPECT is allow or deny, or script-allow / script-deny for a command that is
+# written to a shell script and passed to bash. "\n" in a command is a newline.
+# The hook runs with no grant, so every guarded operation is denied.
+
+# git's own options before the command
+deny git push origin pr-foo
+deny git -C /tmp/x push origin pr-foo
+deny git -C "/tmp/a b" push origin pr-foo
+deny git -C /tmp/x rebase master
+deny git --git-dir=/tmp/x/.git --work-tree /tmp/x rebase master
+deny git --no-pager -C /tmp/x reset --hard HEAD~1
+deny /usr/bin/git -C /tmp/x reset --hard HEAD~1
+deny git -C /tmp/x clean -fdx
+deny git -C /tmp/x commit --amend --no-edit
+deny git -C /tmp/x push --no-verify origin pr-foo
+deny git -C /tmp/x \\n rebase master
+deny git -C /tmp/x commit -m "no subsystem prefix"
+allow git -C /tmp/x commit -m "AP_Foo: fix the bar"
+allow git -C /tmp/x rebase --continue
+allow git -C /tmp/x log --oneline -n 5
+allow git --no-pager -C /tmp/x diff HEAD~1
+allow git -c color.ui=never log -n 3
+allow git stash push -m wip
+allow ls .git -la
+allow git status
+
+# core.hooksPath, however it is set
+deny git -c core.hooksPath=/dev/null push origin pr-foo
+deny git -c core.hookspath=/dev/null status
+deny git -c 'core.hooksPath=/dev/null' status
+deny git --config-env=core.hooksPath=HP status
+deny GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git status
+deny GIT_CONFIG_PARAMETERS="'core.hooksPath'='/dev/null'" git status
+deny git config core.hookspath /dev/null
+deny git config --unset core.hooksPath
+allow git config --get core.hooksPath
+allow git config core.hooksPath .claude/githooks
+allow git rev-parse --git-path hooks
+
+# gh commands that move a branch on GitHub
+deny gh pr merge 123 --squash
+deny gh pr merge --repo ArduPilot/ardupilot 123
+deny gh pr update-branch 123 --rebase
+deny gh repo sync fossuav/ardupilot
+deny gh api -X PUT repos/o/r/contents/README.md -f message=m -f content=x
+deny gh api repos/o/r/merges -f base=master -f head=pr-foo
+deny gh api -X PATCH repos/o/r/git/refs/heads/master -f sha=abc -F force=true
+deny gh api -X DELETE repos/o/r/git/refs/heads/pr-foo
+deny gh api repos/o/r/pulls/12/merge -X PUT
+deny gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'
+deny gh api graphql -f query='mutation { updateRef(input: {refId: "x", oid: "y"}) { clientMutationId } }'
+allow gh pr view 123 --json title,body
+allow gh pr checks 123
+allow gh pr create --draft --title x --body y
+allow gh api repos/o/r/git/refs/heads/master
+allow gh api --paginate repos/o/r/issues/12/comments
+allow gh api -X PATCH repos/ArduPilot/ardupilot/pulls/12 -f title=x -F body=@body.md
+allow gh api repos/o/r/issues/12/comments -f body=hello
+allow gh api graphql -f query='query { repository(owner: "o", name: "r") { mergeCommitAllowed } }'
+
+# the same inside a script passed to an interpreter
+script-deny git -C /tmp/x rebase master
+script-deny git -c core.hooksPath=/dev/null status
+script-deny gh pr merge 5
+script-allow git -C /tmp/x log -n 1
+script-allow gh pr view 5
