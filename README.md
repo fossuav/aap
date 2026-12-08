@@ -4,13 +4,14 @@
 
 This project provides guidance documents for using Large Language Models (LLMs) to generate and modify code for the ArduPilot autopilot platform.
 
-Five usage modes are supported:
+Six usage modes are supported:
 
 1. **Claude Code** - Anthropic's CLI tool for interactive development with Claude
 2. **Codex** - OpenAI's coding agent for interactive repository work
 3. **Gemini CLI** - Google's CLI tool for interactive development with Gemini
 4. **Google Antigravity** - Google's agentic development platform, as the app or the `agy` CLI
-5. **Chat-based LLMs** - Traditional prompt-based code generation with any LLM
+5. **Grok Build** - xAI's CLI for interactive development with Grok
+6. **Chat-based LLMs** - Traditional prompt-based code generation with any LLM
 
 The playbooks contain rules and constraints that ensure generated code is safe, testable, and consistent with ArduPilot development standards. The architectural, style, logging and replay rules they hold code to are listed under [Architectural Rules](#architectural-rules).
 
@@ -294,6 +295,55 @@ curl -fsSL https://raw.githubusercontent.com/fossuav/aap/main/uninstall-antigrav
 
 ---
 
+## **Grok Build Integration**
+
+[Grok Build](https://x.ai/cli) is xAI's CLI. It loads every matching instruction file in a directory: `AGENT.md` here, and also `AGENTS.md` and `CLAUDE.md` when those exist. The installed playbook is `AGENT.md`, which leaves ArduPilot's tracked `AGENTS.md` in place. `AGENTS.md` is read after `AGENT.md`, and the playbook says to follow `AGENT.md` where the two disagree. A subsystem `AGENT.md` loads when that directory is in scope. Skills live in `.grok/skills/` and are offered as slash commands. Startup loading needs the folder trusted.
+
+### Quick Start
+
+1. Install the Grok CLI if it is not already installed:
+   ```bash
+   curl -fsSL https://x.ai/cli/install.sh | bash
+   ```
+
+2. Install the playbooks into your ArduPilot repository:
+   ```bash
+   cd /path/to/ardupilot
+   curl -fsSL https://raw.githubusercontent.com/fossuav/aap/main/install-grok.sh | bash
+   ```
+
+3. Start Grok Build from the repository root. Trust the folder when asked, or run `grok --trust`.
+
+### Installed Files
+
+The install script places the following files:
+
+| File | Purpose |
+|------|---------|
+| `AGENT.md` | Root playbook: Grok Build environment, build system, architecture, C++ rules, commits, PRs |
+| `libraries/AP_Scripting/AGENT.md` | Lua scripting patterns, applet structure, parameter system |
+| `libraries/AP_Scripting/GROK_CRSF_MENU.md` | CRSF (Crossfire) menu implementation |
+| `libraries/AP_Scripting/GROK_VEHICLE_CONTROL.md` | Vehicle control APIs, movement commands, RC input |
+| `libraries/AP_NavEKF3/AGENT.md` | EKF3 navigation filter reference and analysis methodology |
+| `libraries/AP_HAL_ChibiOS/hwdef/AGENT.md` | ChibiOS board porting and hwdef review rules |
+| `ArduPlane/AGENT.md` | Plane flight modes, log analysis, QuadPlane operations |
+| `Tools/autotest/AGENT.md` | Autotest authoring conventions, event-wait patterns, Lua applet test patterns |
+| `.grok/skills/*/` | Slash commands and their helper scripts |
+
+Slash commands are the Claude set in the tables above, with `/prepare-for-push` left out. `/log-analyze` ships the full helper set, and `/swd-debug` is included. `/pr-review` fans out with `spawn_subagent` and keeps the Codex cross-check, which is a different model family, so it needs the `codex` CLI installed; without it, run `/pr-review --no-codex`. The installer adds no permissions and no hooks, and it never writes `GROK_local.md`. A repository or fork that needs rules of its own commits one at its root; the playbook reads `GROK_local.md`, then `CLAUDE_local.md` or `AGENTS_local.md`. Nothing blocks a push but the playbook's rule to ask first.
+
+Everything under `grok/` is generated from the Claude files by `grok/sync.py`. Re-run it after changing those; `python3 grok/sync.py --check` exits 1 when a generated file or the installer's skill list has fallen behind.
+
+### Uninstalling
+
+To remove the Grok Build playbook files from ArduPilot:
+```bash
+cd /path/to/ardupilot
+curl -fsSL https://raw.githubusercontent.com/fossuav/aap/main/uninstall-grok.sh | bash
+```
+
+---
+
 ## **Chat-Based LLM Usage**
 
 For traditional chat-based LLMs (ChatGPT, Claude web, Gemini web, etc.), you can manually provide playbook context.
@@ -402,6 +452,11 @@ aap/
 │   │   └── hwdef.md
 │   ├── skills/                      # Installed as .agents/skills/ (generated, except aap-update)
 │   └── sync.py                      # Regenerates the generated files; --check finds stale ones
+├── grok/                            # Grok Build playbooks (AGENT.md files)
+│   ├── AGENT.md                     # Root playbook, generated from claude/CLAUDE.md
+│   ├── ArduPlane/, Tools/autotest/, libraries/   # Subsystem playbooks (generated)
+│   ├── skills/                      # Installed as .grok/skills/ (generated)
+│   └── sync.py                      # Regenerates the generated files; --check finds stale ones
 ├── gemini/                          # Gemini CLI playbooks (GEMINI.md files)
 │   ├── GEMINI.md                    # Root playbook (build, architecture, C++)
 │   └── libraries/AP_Scripting/      # Lua scripting playbooks
@@ -424,6 +479,8 @@ aap/
 ├── uninstall-gemini.sh              # Remove Gemini playbooks from ArduPilot
 ├── install-antigravity.sh           # Install Antigravity playbooks to ArduPilot
 ├── uninstall-antigravity.sh         # Remove Antigravity playbooks from ArduPilot
+├── install-grok.sh                  # Install Grok Build playbooks to ArduPilot
+├── uninstall-grok.sh                # Remove Grok Build playbooks from ArduPilot
 ├── RULES_PROPOSED.md                # Architectural rules awaiting confirmation (not installed)
 ├── rules/                           # One page per confirmed rule (not installed)
 │   ├── <PREFIX>-<n>.md              # ARCH, STYLE, LOG, REPLAY; generated from the playbooks
