@@ -79,12 +79,24 @@ per-branch summary of what pushing would do; relay anything surprising in it.
 ### Step 3: Push, then confirm
 
 ```bash
-git push origin <branch>                      # fast-forward
-git push --force-with-lease origin <branch>   # after a rebase
+git push origin <branch>                                            # fast-forward
+git push --force-with-lease=<branch>:<sha-before-rebase> origin <branch>   # after a rebase
 ```
 
-Always prefer `--force-with-lease` over `--force` so the push aborts if the remote
-moved since your last fetch.
+Never push with a plain `--force`, and never with a bare `--force-with-lease`:
+the bare form compares the remote with your remote-tracking ref, which any fetch
+of that remote moves - a `git fetch origin` run for something else, an IDE
+fetching in the background - and once it has moved the lease protects nothing.
+Pin it to the remote head you saw before rewriting the branch (`git rev-parse
+<remote>/<branch>` before the rebase, or the PR's head commit), so a push that
+landed since makes this one fail instead of being overwritten.
+
+When the commits were reviewed, push the reviewed commit rather than the branch
+name, so a commit added after the review cannot go out with it:
+
+```bash
+git push --force-with-lease=<branch>:<sha-before-rebase> origin <reviewed-sha>:refs/heads/<branch>
+```
 
 Afterwards, report the resulting remote SHA per branch, and revoke if more time is
 left than the work needs:
