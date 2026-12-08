@@ -110,7 +110,7 @@ Skills are invoked as `/command` in Claude Code. They pre-authorize necessary to
 | `/autotest <vehicle> [test]` | Run SITL integration/behavior tests |
 | `/sitl <vehicle> [options]` | Launch interactive SITL simulator |
 | `/swd-debug` | Flash and debug a board over SWD with OpenOCD and GDB when USB/serial is dead |
-| `/pr-review [PR] [--quick]` | Review your own PR the way a maintainer will, then fix what it finds - CI gates, parallel review, Codex cross-check, bounded fix loop; `--quick` for a push that answers review findings |
+| `/pr-review [PR] [--quick] [--shepherd]` | Review your own PR the way a maintainer will, then fix what it finds - CI gates, parallel review, Codex cross-check, bounded fix loop; `--quick` for a push that answers review findings; `--shepherd` for one round, started by you, of taking a pushed PR to the review bot's ACCEPT with CI green, ending with the push handed to you |
 | `/cleanup [--sweep]` | Remove the scratch worktrees (with their build trees, submodule clones and autotest logs) and branches a session left, after saving any changes, untracked files or commits only they hold; keeps anything in use, and deletes nothing until you agree to the list |
 
 **Authorisation skill** (you invoke this — Claude cannot):
@@ -497,6 +497,8 @@ Proposed rules that are still waiting for confirmation, and rejected ones with t
 ## **Credits**
 
 The `/pr-review` skill is adapted from Andrew Tridgell's [`/reviewprs`](https://github.com/tridge/junkcode/tree/master/AI/claude/reviewprs) dev-call review command. The dual-reviewer pipeline, the head-hash skip, the parallel-agent handling and most of the review rules it applies come from there; the implementation in this repository is our own.
+
+`/pr-review --shepherd` takes its goal - the review bot's ACCEPT and green CI at one head - and its pinned-lease push from the `/shepherd` skill in [ArduPilot/DevTools](https://github.com/ArduPilot/DevTools), but leaves out its unattended loop. The hook's handling of git's own options, of `core.hooksPath` set for one command, and of `gh` commands that move a branch follows DevTools' push gate. DevTools also has tools this repository does not duplicate: per-session quota views for Claude Code and Codex, `/handover`, `/codex` with a persistent thread, and a PR status page.
 
 ## **License**
 

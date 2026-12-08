@@ -25,6 +25,8 @@ Subcommands:
   checks   - run the mechanical gate over the diff
   thread   - the PR's comments and reviews, with the AI review bot's current
              review picked out
+  goals    - where a pushed PR stands against the bot's ACCEPT and green CI,
+             and the next step of a --shepherd round
   codex    - run (detached) or poll a pool of `codex exec` reviewers
   evidence - record where the measured record for this work lives
   state    - record/compare the head a review was completed at
@@ -1328,6 +1330,235 @@ def thread_cmd(args):
         print("")
 
 
+# ------------------------------------------------------------------ goals
+
+
+# The labels the review bot sweeps. A PR carrying none of them is never reviewed.
+AI_REVIEW_LABELS = ("AIReview", "DevCallTopic", "DevCallEU")
+# Check conclusions that count as green. CANCELLED, TIMED_OUT and the rest do not.
+CI_GREEN = ("SUCCESS", "SKIPPED", "NEUTRAL")
+GOALS_FIELDS = ("number,title,url,state,isDraft,labels,mergeable,baseRefName,"
+                "headRefName,headRefOid,headRepositoryOwner,headRepository,"
+                "statusCheckRollup")
+
+
+def ci_status(rollup):
+    """Sort a PR's status checks into passed, pending and failed.
+
+    CI is green only when every check passed, was skipped or was neutral. A PR
+    with no checks at all is "none" rather than green: nothing has said it builds.
+    """
+    passed, pending, failed = 0, [], []
+    for c in rollup or []:
+        name = c.get("name") or c.get("context") or "?"
+        if c.get("__typename") == "StatusContext":
+            state = (c.get("state") or "").upper()
+            if state == "SUCCESS":
+                passed += 1
+            elif state in ("PENDING", "EXPECTED"):
+                pending.append(name)
+            else:
+                failed.append({"name": name, "conclusion": state,
+                               "url": c.get("targetUrl")})
+        elif (c.get("status") or "").upper() != "COMPLETED":
+            pending.append(name)
+        elif (c.get("conclusion") or "").upper() in CI_GREEN:
+            passed += 1
+        else:
+            failed.append({"name": name, "conclusion": c.get("conclusion"),
+                           "url": c.get("detailsUrl")})
+    overall = "fail" if failed else "pending" if pending else "pass" if passed else "none"
+    return {"overall": overall, "passed": passed, "pending": pending, "failed": failed}
+
+
+def local_relation(pr_head):
+    """How the checkout's HEAD stands against the PR's head: (relation, ahead, behind).
+
+    "rewritten" is a local rebase or squash of the PR: the branch has diverged
+    from the PR head but once pointed at it, which its reflog remembers.
+    "diverged" means the PR has commits this branch never had, pushed from
+    somewhere else. "unknown" means the PR head is not in this checkout yet.
+    """
+    head = git("rev-parse", "HEAD").strip()
+    if head == pr_head:
+        return "same", 0, 0
+    if not git_ok("cat-file", "-e", pr_head + "^{commit}"):
+        return "unknown", 0, 0
+    ahead = int(git("rev-list", "--count", "%s..%s" % (pr_head, head)).strip())
+    behind = int(git("rev-list", "--count", "%s..%s" % (head, pr_head)).strip())
+    if not behind:
+        return "ahead", ahead, 0
+    if not ahead:
+        return "behind", 0, behind
+    branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
+    seen = git("reflog", "show", "--format=%H", branch, check=False).split()
+    return ("rewritten" if pr_head in seen else "diverged"), ahead, behind
+
+
+def remote_for(owner, repo):
+    """The remote that pushes to github.com/<owner>/<repo>, or None."""
+    want = ("%s/%s" % (owner, repo)).lower()
+    for line in git("remote", "-v").splitlines():
+        parts = line.split()
+        if len(parts) != 3 or parts[2] != "(push)":
+            continue
+        m = re.search(r"github\.com[:/](.+?)(?:\.git)?/?$", parts[1])
+        if m and m.group(1).lower() == want:
+            return parts[0]
+    return None
+
+
+def recorded_review():
+    """The last `state save`, or None."""
+    try:
+        with open(state_path()) as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def next_step(g):
+    """The one thing a --shepherd round does next, as (action, reason).
+
+    The order matters: nothing is fixed on top of work the user has not
+    committed or of commits pushed from elsewhere, local commits are reviewed
+    and handed over before anything new is started, and the bot's verdict is
+    only acted on when it is about the PR's head.
+    """
+    pr, local, bot, ci, reviewed = g["pr"], g["local"], g["bot"], g["ci"], g["reviewed"]
+    if pr["state"] != "OPEN":
+        return "stop", "the PR is %s" % pr["state"].lower()
+    if local["dirty"]:
+        return "stop", "the checkout has uncommitted changes; a round works on committed code only"
+    relation = local["relation"]
+    if relation == "unknown":
+        return "stop", ("the PR head %s is not in this checkout; fetch it from %s and run goals again"
+                        % (pr["head"][:10], pr["remote"] or "the PR's remote"))
+    if relation in ("behind", "diverged"):
+        if local["branch"] != pr["branch"]:
+            return "stop", ("the checkout is on %s, not the PR's branch %s; check the PR out first"
+                            % (local["branch"], pr["branch"]))
+        return "stop", ("the PR has %d commit(s) this branch never had - pushed from elsewhere;"
+                        " bring them in before starting a round" % local["behind"])
+    if relation in ("ahead", "rewritten"):
+        if not reviewed:
+            return "review", "this branch has commits the PR does not, and no review at this head"
+        if reviewed["verdict"] == "REQUEST_CHANGES":
+            return "fix", "the local review at this head is REQUEST CHANGES"
+        return "push", "reviewed at this head (%s, %s)" % (reviewed["depth"], reviewed["verdict"] or "no verdict")
+    if pr["mergeable"] == "CONFLICTING":
+        return "rebase", "GitHub reports a conflict with %s" % pr["base"]
+    if ci["overall"] == "fail":
+        return "fix", "CI failed at the PR head"
+    if not pr["labelled"]:
+        return "label", ("the PR carries none of %s, so the bot will not review it"
+                         % ", ".join(AI_REVIEW_LABELS))
+    if not bot or not bot["at_pr_head"]:
+        return "wait", "the bot has not reviewed the PR head yet"
+    if bot["verdict"] != "ACCEPT":
+        return "fix", "the bot's review of the PR head is %s" % (bot["verdict"] or "without a verdict")
+    if ci["overall"] == "none":
+        return "wait", "no CI check has reported at the PR head yet"
+    if ci["overall"] != "pass":
+        return "wait", "CI is %s at the PR head" % ci["overall"]
+    return "done", "ACCEPT and green CI at the PR head"
+
+
+def goals_cmd(args):
+    pr = lookup_pr(args.target)
+    if not pr:
+        sys.exit("no open PR for this branch - --shepherd works on a pushed PR")
+    view = ["pr", "view", str(pr["number"]), "--json", GOALS_FIELDS]
+    if pr.get("repo"):
+        view += ["--repo", pr["repo"]]
+    info = json.loads(gh(*view))
+    items, _ = fetch_thread(pr)
+    current, _ = ai_reviews(items)
+    pr_head = info["headRefOid"]
+    head = git("rev-parse", "HEAD").strip()
+    relation, ahead, behind = local_relation(pr_head)
+    labels = [lab.get("name", "") for lab in info.get("labels") or []]
+    wanted = {name.lower() for name in AI_REVIEW_LABELS}
+    review = recorded_review()
+    verdict = re.sub(r"[\s_]+", "_", ((review or {}).get("verdict") or "").upper())
+    g = {
+        "pr": {
+            "number": info["number"], "title": info.get("title", ""), "url": info.get("url"),
+            "state": info.get("state", ""), "draft": info.get("isDraft", False),
+            "labels": labels, "labelled": any(lab.lower() in wanted for lab in labels),
+            "mergeable": info.get("mergeable", ""), "base": info.get("baseRefName", ""),
+            "branch": info.get("headRefName", ""), "head": pr_head,
+            "remote": remote_for((info.get("headRepositoryOwner") or {}).get("login", ""),
+                                 (info.get("headRepository") or {}).get("name", "")),
+        },
+        "local": {
+            "head": head, "branch": git("rev-parse", "--abbrev-ref", "HEAD").strip(),
+            "relation": relation, "ahead": ahead, "behind": behind,
+            "dirty": bool(git("status", "--porcelain", "--untracked-files=no").strip()),
+        },
+        "bot": ai_review_summary(current, info) if current else None,
+        # Every review the bot has posted that states a verdict, oldest first:
+        # a verdict that does not move over several rounds is not converging.
+        "bot_rounds": [
+            {"head": ai_review_head(r.get("body") or ""),
+             "verdict": ai_review_verdict(r.get("body") or "")}
+            for r in items if is_ai_comment(r) and ai_review_verdict(r.get("body") or "")
+        ],
+        "ci": ci_status(info.get("statusCheckRollup")),
+        "reviewed": ({"verdict": verdict, "depth": review.get("depth", "full")}
+                     if review and review.get("head") == head else None),
+    }
+    action, reason = next_step(g)
+    g["next"] = {"action": action, "reason": reason}
+    if args.json:
+        print(json.dumps(g, indent=2))
+        return
+    p, loc, bot, ci = g["pr"], g["local"], g["bot"], g["ci"]
+    print("PR #%s %s" % (p["number"], p["title"]))
+    draft = ", draft" if p["draft"] else ""
+    print("  %s%s, labels: %s" % (p["state"].lower(), draft, ", ".join(labels) or "none"))
+    remote = p["remote"] or "(none pushes there)"
+    print("  branch %s, remote %s, base %s" % (p["branch"], remote, p["base"]))
+    print("  PR head  %s" % pr_head)
+    where = {"same": "the PR head", "ahead": "%d commit(s) ahead of the PR" % ahead,
+             "behind": "%d commit(s) behind the PR" % behind,
+             "rewritten": "a local rewrite of the PR (%d ahead, %d behind)" % (ahead, behind),
+             "diverged": "diverged from the PR (%d ahead, %d behind)" % (ahead, behind),
+             "unknown": "unknown - the PR head is not in this checkout"}[relation]
+    tree = "uncommitted changes" if loc["dirty"] else "tree clean"
+    print("  local    %s  %s; %s" % (head, where, tree))
+    print("goals:")
+    if not bot:
+        print("  bot       no review yet")
+    else:
+        at = " (the PR head)" if bot["at_pr_head"] else " (not the PR head)"
+        print("  bot       %s at %s%s" % (bot["verdict"] or "no verdict", bot["head"] or "?", at))
+        if bot["report"]:
+            print("            %s" % bot["report"])
+    line = "  ci        %s - %d passed" % (ci["overall"], ci["passed"])
+    if ci["pending"]:
+        line += ", %d pending" % len(ci["pending"])
+    if ci["failed"]:
+        line += ", %d failed: %s" % (len(ci["failed"]),
+                                     ", ".join(f["name"] for f in ci["failed"][:8]))
+        if len(ci["failed"]) > 8:
+            line += ", ..."
+    print(line)
+    print("  merge     %s" % (p["mergeable"] or "unknown"))
+    if g["reviewed"]:
+        print("  local     %s review at this head: %s"
+              % (g["reviewed"]["depth"], g["reviewed"]["verdict"] or "no verdict"))
+    elif review:
+        print("  local     last review was at %s, not this head"
+              % review.get("head_short", "?"))
+    else:
+        print("  local     no review recorded")
+    if g["bot_rounds"]:
+        print("bot rounds: %d - %s" % (len(g["bot_rounds"]), ", ".join(
+            "%s %s" % ((r["head"] or "?")[:10], r["verdict"]) for r in g["bot_rounds"])))
+    print("next: %s - %s" % (action, reason))
+
+
 # ------------------------------------------------------------------ codex pool
 
 
@@ -1862,12 +2093,18 @@ def main():
                        help=argparse.SUPPRESS)
         p.add_argument("--no-codex", dest="no_codex", action="store_true",
                        help=argparse.SUPPRESS)
+        p.add_argument("--quick", action="store_true", help=argparse.SUPPRESS)
+        p.add_argument("--shepherd", action="store_true", help=argparse.SUPPRESS)
         if name == "checks":
             p.add_argument("--skip", default="", help="comma-separated checks to skip")
 
     t = sub.add_parser("thread")
     t.add_argument("target", nargs="?")
     t.add_argument("--json", action="store_true")
+
+    g = sub.add_parser("goals")
+    g.add_argument("target", nargs="?", help="PR number/URL (default: current branch)")
+    g.add_argument("--json", action="store_true")
 
     c = sub.add_parser("codex")
     csub = c.add_subparsers(dest="action", required=True)
@@ -1916,6 +2153,8 @@ def main():
         return state_cmd(args)
     if args.cmd == "thread":
         return thread_cmd(args)
+    if args.cmd == "goals":
+        return goals_cmd(args)
 
     scope = build_scope(args)
     if args.cmd == "scope":

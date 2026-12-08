@@ -1,7 +1,7 @@
 ---
 name: pr-review
-description: Review your own ArduPilot PR the way a maintainer will - before you open it, or after review feedback arrives - and then fix what the review finds. Runs the CI gates that bounce PRs mechanically, fans out parallel reviewers over the diff, cross-checks every finding with an independent Codex pass, and iterates fixes until the verdict is clean. Use when the user is about to open a PR, asks whether a branch is ready to submit, or wants to make a PR pass review.
-argument-hint: "[PR number/url] [--quick] [--fix] [--no-codex] [--base ref]"
+description: Review your own ArduPilot PR the way a maintainer will - before you open it, or after review feedback arrives - and then fix what the review finds. Runs the CI gates that bounce PRs mechanically, fans out parallel reviewers over the diff, cross-checks every finding with an independent Codex pass, and iterates fixes until the verdict is clean. Use when the user is about to open a PR, asks whether a branch is ready to submit, or wants to make a PR pass review, or, with --shepherd, to take a pushed PR one round closer to the review bot's ACCEPT.
+argument-hint: "[PR number/url] [--quick] [--shepherd] [--fix] [--no-codex] [--base ref]"
 allowed-tools: Bash(python3 *pr_review.py*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr checks:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git merge-base:*), Read, Grep, Edit, Task
 ---
 
@@ -36,6 +36,7 @@ contradict you.
 - *(nothing)* - review the current branch against its merge-base with upstream master. This is the pre-submission case: there may be no PR yet.
 - `<number>` or `<url>` - review that PR. Use this when review feedback has arrived and you are making the PR pass.
 - `--quick` - the reduced review for a push that answers review findings or fixes a bug on a PR that has already been reviewed. See "Quick review" below.
+- `--shepherd` - one round of taking a pushed PR to the review bot's ACCEPT with CI green, ending before any push. You start each round. See "Shepherd a PR to ACCEPT" below.
 - `--fix` - go straight into the fix loop after the review, instead of stopping to show findings first.
 - `--no-codex` - skip the Codex cross-check (say so in the report; the verdict is single-sourced).
 - `--base <ref>` - diff against something other than the auto-detected base.
@@ -63,6 +64,65 @@ something material, or when the user asks. On a PR labelled `AIReview`,
 `DevCallTopic` or `DevCallEU` the bot reviews the new head anyway, so there
 the quick pass is the ceiling unless one of those holds. Say "quick review" in
 the report.
+
+## Shepherd a PR to ACCEPT (`--shepherd`)
+
+One round of getting a pushed PR to `Verdict: ACCEPT` from the review bot at
+its head, with CI green there. The goal is the one DevTools' `/shepherd`
+(<https://github.com/ArduPilot/DevTools/tree/main/Shepherd>) drives to; its
+loop is not. Nothing is scheduled and nothing is pushed: the user starts each
+round, and it ends by saying what it did and what comes next, usually a push
+for them to authorise or a wait for the bot. They run `/pr-review --shepherd`
+again once the bot or CI has answered.
+
+Start every round with:
+
+```bash
+python3 .claude/skills/pr-review/pr_review.py goals [<number>]
+```
+
+It reads the PR's state, labels and mergeability, the bot's current review and
+the head it read, CI at the PR head, the checkout against the PR head, and the
+last `state save`, and ends with one `next:` line. Do that one thing, then end
+the round:
+
+- **stop** - the PR is merged or closed, the tree has uncommitted changes, the checkout is on another branch, or the PR has commits the branch never had. Report the reason. Never stash, reset, check out or pull over it to get going.
+- **label** - the PR carries none of `AIReview`, `DevCallTopic` or `DevCallEU`, so the bot will never review it. Adding one is the user's call.
+- **wait** - the bot has not reviewed the PR head, or CI has not finished. Report the goals and stop: there is nothing to fix until they answer, and a push now restarts both.
+- **rebase** - GitHub reports a conflict with the base. Ask for `/prepare-for-push <branch> --allow rebase,push --force`, rebase onto the freshly fetched base, and on a conflict abort and ask: resolving one is a design decision. The rebase is a new head, so build, then the quick review below.
+- **fix** - the bot's review of the PR head is COMMENT or REQUEST CHANGES, CI failed there, or the local review of unpushed commits asked for changes. The fix round:
+  1. Step 2's table of the bot's findings against your HEAD, and `/pr-checks` for CI. A failure the PR did not cause - a lost runner, a network fetch, an unrelated test timing out - is not fixed in code: give the user `gh run rerun <id> --failed`, once per head.
+  2. Step 7 for every fix, all in this round, so one push answers the whole review. Starting `--shepherd` authorises the fixes, as `--fix` does; a finding you would dismiss, or one that needs a design decision, still goes to the user.
+  3. A DISPUTED row does not move the bot's verdict by itself: the bot drops a finding the author answers in the thread with the evidence. Draft that reply for the user; never post it.
+  4. The quick review of the new commits, then `state save --depth quick`.
+- **review** - the branch has commits the PR does not, and no review at this head. The quick review, `state save --depth quick`, then `goals` again.
+- **push** - the branch is ahead of the PR, or a local rewrite of it, and reviewed at this head. Hand over the push (below).
+- **done** - ACCEPT and green CI at the PR head. Tell the user it is ready for them to mark ready for review or put to a maintainer; the draft state is theirs to change.
+
+**Handing over the push.** Give the user the command, built from what `goals`
+printed: push the reviewed commit itself, so a commit added after the review
+cannot go out with it, and pin anything but a fast-forward to the PR head
+`goals` saw, never a bare `--force-with-lease`:
+
+```bash
+git push <remote> <local-head>:refs/heads/<branch>                                         # ahead
+git push --force-with-lease=<branch>:<pr-head> <remote> <local-head>:refs/heads/<branch>   # rewritten
+```
+
+From Claude it needs `/prepare-for-push <branch>`, with `--force` for a rewrite;
+from their own terminal it needs nothing. Say that the push starts a new bot
+review and a new CI run, and that the next round is `/pr-review --shepherd`
+once those have answered.
+
+**Rounds.** `goals` lists the bot's verdict for each head it has reviewed. When
+a finding comes back after a round that fixed it, or three rounds have not
+moved the verdict, do not start another: say what is not converging, as step 8
+does.
+
+A round never posts or edits a comment, changes the PR's title, body, labels or
+draft state, requests a reviewer, or merges. Nor does it rebase only to rebase:
+a rebase is a new head, so a new bot review and a new CI run, and it goes out
+only to clear a conflict or with a push that is going out anyway.
 
 ## Step 0 - Scope the review
 
@@ -487,6 +547,7 @@ thread.
 ## Reporting back
 
 - Lead with the verdict and the counts: `REQUEST CHANGES - 3 must-fix, 4 should-fix, 2 notes (Claude + Codex, 1 refuted)`.
+- A `--shepherd` round leads instead with the goals `goals` printed and the `next:` it acted on, then what the round did and what the user does next: the push command, the reply to post, or when to run the next round.
 - Say which reviewers ran. If `--no-codex` was used, or a Codex task came back empty and was not re-run, say the verdict is single-sourced. Do not present it as cross-checked when it was not.
 - Say which evidence sources you read, or that none are recorded for this checkout. A verdict reached without them is source-only; label it that way.
 - Say which subsystem playbooks the agents were given, and name any playbook section that turned out to describe branch-only code, so it gets fixed at the source rather than rediscovered.
