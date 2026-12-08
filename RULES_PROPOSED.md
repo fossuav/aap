@@ -99,6 +99,36 @@ Check:   for each path that skips a stateful stage, what its reset leaves
          first steps after it runs again.
 Status:  proposed 2026-12-05 from the flight wing's TAKEOFF crash
 
+### LOG-7: What the pilot sees reports what changed, not what is normal
+
+A GCS message, OSD item or menu entry reports a fault, a loss, a recovery
+or a switch the pilot should know about. A normal state that persists gets
+no message, a value the pilot has just set is not echoed back, and an item
+that only ever reads OK does not earn its place on screen.
+
+Example: aap's CRSF menu playbook, 2026-12-08: its example callbacks sent
+         each new value to the GCS, which the transmitter already showed.
+Check:   each new message or on-screen item, and what it shows while
+         nothing is wrong.
+Status:  proposed 2026-12-08 from the "LLM UI Smells" gist
+         (https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb);
+         extends LOG-2
+
+### LOG-8: Text the pilot reads uses the pilot's words, not the code's
+
+GCS and pre-arm messages, parameter display names and descriptions, and
+OSD and menu labels name the effect, the setting or the sensor as the pilot
+knows it. A member, enum or state name the pilot cannot find in the
+parameter list or the documentation means the text was written from the
+code.
+
+Example: the same gist, 2026-12-08: a database field, relation: known,
+         became the label "Save 3 contacts as known people". The playbook
+         already asks this of a PR's opening paragraphs.
+Check:   each new user-facing string, read by someone who has not seen
+         the source.
+Status:  proposed 2026-12-08 from the same gist
+
 ## Confirmed
 
 - **REPLAY-1 to REPLAY-4** - confirmed 2026-11-14 from the user, without their
