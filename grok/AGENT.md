@@ -6,7 +6,7 @@ This file provides guidance to Grok Build when working with code in this reposit
 
 Grok Build loads every matching instruction file in a directory, and `AGENTS.md` comes after this file. Where this file and another instruction file disagree, follow this file.
 
-**Playbook version:** 1.7.79
+**Playbook version:** 1.7.80
 
 ## Repository-Local Rules
 
@@ -401,6 +401,9 @@ if (condition) foo();
 
 **No Default Argument for a Single Caller, or for a Choice Every Caller Should Make** (STYLE-12, confirmed 2026-11-14):
 - A single caller can pass the value, and a choice with consequences is made by each caller, so a new one cannot inherit it by accident.
+
+**An Array Holds One Kind of Value; Different Quantities Get Their Own Names** (STYLE-13, confirmed 2026-12-09):
+- An array is for values that mean the same thing, one per core, axis or instance. Values that measure different things, such as heights from different references, are separate members named for what each one is, so a reader never needs an index map to know what an element holds.
 
 **Style Verification:** Use `/style-check` for automated checking of modified files.
 - Check for trailing whitespace before finalizing changes: `git diff --check HEAD`

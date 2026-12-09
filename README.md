@@ -537,6 +537,7 @@ Proposed rules that are still waiting for confirmation, and rejected ones with t
 | [STYLE-10](rules/STYLE-10.md) | Guard conditions return early, one reason each | 2026-11-14 |
 | [STYLE-11](rules/STYLE-11.md) | A repeated or tricky condition becomes a named predicate | 2026-11-14 |
 | [STYLE-12](rules/STYLE-12.md) | No default argument for a single caller, or for a choice every caller should make | 2026-11-14 |
+| [STYLE-13](rules/STYLE-13.md) | An array holds one kind of value; different quantities get their own names | 2026-12-09 |
 | [LOG-1](rules/LOG-1.md) | A log message's layout is a contract with every tool that reads it | 2026-11-14 |
 | [LOG-2](rules/LOG-2.md) | GCS text is rare, rate-limited, and tells the user what to do | 2026-11-14 |
 | [LOG-3](rules/LOG-3.md) | A library logs its own data, under its own log bit | 2026-11-14 |

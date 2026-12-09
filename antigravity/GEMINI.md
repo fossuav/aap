@@ -2,7 +2,7 @@
 
 This file provides guidance to Google Antigravity (`agy`) when working with code in this repository.
 
-**Playbook version:** 1.1.2
+**Playbook version:** 1.1.3
 
 ## Precedence and Repository-Local Rules
 
@@ -110,7 +110,7 @@ Full rationale and examples are in `.agents/references/CORE_PLAYBOOK.md`.
 ### Style, Memory, Logging, and Replay Rules
 
 - **Formatting (`Tools/CodeStyle/astylerc`):** 4 spaces (no tabs), LF endings, `#pragma once`, function `{` on new line, control `{` on same line, always brace single-line blocks, `if (cond)`, `foo(a, 10)`, format **only** modified lines (`astyle --options=Tools/CodeStyle/astylerc --dry-run <file>`).
-- **STYLE-1..12:**
+- **STYLE-1..13:**
   1. Name says what it is/does on every path; positive booleans; no leading `_` on methods.
   2. Comments stay true and state preconditions, sentinels, units, workarounds — not "what" or process history; one-line purpose in `.h`, full inputs/units/edge cases/"why" above definition in `.cpp`; short member comments in headers; **ASCII only** (`-`, `->`, `"`, `...`; never em-dashes, smart quotes, Unicode arrows).
   3. Fixed-width types sized for all values (including negatives); enums over raw ints; `sizeof` + named constants.
@@ -123,6 +123,7 @@ Full rationale and examples are in `.agents/references/CORE_PLAYBOOK.md`.
   10. Guard conditions return early, one reason per check.
   11. Extract repeated or tricky boolean conditions into `const` named predicates.
   12. No default arguments for a single caller or consequential choices.
+  13. An array holds one kind of value (one per core, axis or instance); different quantities get separate members named for what each is, never an index map.
 - **Math, Types & Memory:** NED frame (`X`=N, `Y`=E, `Z`=Down); unit suffixes (`_m`, `_cm`, `_rad`, `_deg`, `_rads`, `_dps`, `_ms`, `_mss`, `_ms`/`_us`); float literals `1.0f`; multiply instead of divide; `is_zero()`, `is_positive()`, `is_negative()`, `is_equal()`; `static_cast` before bitwise/mixed-width ops; verify exact signatures in headers before calling any API; enumerate domain-math inputs (`sqrt`, `log`, `acos`, `asin`, `/`); no `malloc`/`new` in flight code; prefer embedded objects or `calloc`/`free` over `new[]`/`delete[]`.
 - **Parameters:** `@Param`, `@DisplayName`, `@Description`, `@Values`/`@Bitmask`, `@Range`, `@Units`, `@Increment`, `@User`, `@RebootRequired`, `@Vehicles`; full name <= 16 chars; never change an existing `AP_GROUPINFO` index.
 - **LOG-1..6:** (1) Append log fields at end; short stable names; doc every new message. (2) `GCS_SEND_TEXT()` only (never `printf`), rare, rate-limited, actionable. (3) Libraries log their own state under their own log bit. (4) State bandwidth cost; do not log unused lanes/features. (5) Monotonic `TimeUS`; older samples carry their own sample timestamp. (6) Report configured backend startup failures without flooding unconfigured features or blocking boot.

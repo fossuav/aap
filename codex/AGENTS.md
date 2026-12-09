@@ -2,7 +2,7 @@
 
 This file provides guidance to Codex (openai.com/codex) when working with code in this repository.
 
-**Playbook version:** 1.3.69
+**Playbook version:** 1.3.70
 
 ## Repository-Local Rules
 
@@ -400,6 +400,9 @@ if (condition) foo();
 
 **No Default Argument for a Single Caller, or for a Choice Every Caller Should Make** (STYLE-12, confirmed 2026-11-14):
 - A single caller can pass the value, and a choice with consequences is made by each caller, so a new one cannot inherit it by accident.
+
+**An Array Holds One Kind of Value; Different Quantities Get Their Own Names** (STYLE-13, confirmed 2026-12-09):
+- An array is for values that mean the same thing, one per core, axis or instance. Values that measure different things, such as heights from different references, are separate members named for what each one is, so a reader never needs an index map to know what an element holds.
 
 **Style Verification:** Use `/style-check` for automated checking of modified files.
 - Check for trailing whitespace before finalizing changes: `git diff --check HEAD`
