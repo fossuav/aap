@@ -129,6 +129,21 @@ Check:   each new user-facing string, read by someone who has not seen
          the source.
 Status:  proposed 2026-12-08 from the same gist
 
+### STYLE-13: An array holds one kind of value; different quantities get their own names
+
+An array is for values that mean the same thing, one per core, axis or
+instance. Values that measure different things, such as heights from
+different references, are separate members named for what each one is,
+so a reader never needs an index map to know what an element holds.
+
+Example: #34362, 2026-12-09: touchdown_height_m[2] held the height since
+         takeoff at [0] and above ground at [1], picked by
+         `src = height_is_agl ? 1 : 0`; now touchdown_ref_since_takeoff and
+         touchdown_ref_hagl.
+Check:   each new array, and any comment that maps its indices to
+         meanings or units.
+Status:  proposed 2026-12-09 from #34362's review; extends STYLE-1
+
 ## Confirmed
 
 - **REPLAY-1 to REPLAY-4** - confirmed 2026-11-14 from the user, without their
