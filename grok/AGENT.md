@@ -6,7 +6,7 @@ This file provides guidance to Grok Build when working with code in this reposit
 
 Grok Build loads every matching instruction file in a directory, and `AGENTS.md` comes after this file. Where this file and another instruction file disagree, follow this file.
 
-**Playbook version:** 1.7.80
+**Playbook version:** 1.7.81
 
 ## Repository-Local Rules
 

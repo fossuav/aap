@@ -70,6 +70,7 @@ HIGHRES_CAPABLE_IMUS = {
     "iim42652": "19-bit",
     "iim42653": "19-bit",
     "icm45686": "20-bit",
+    "icm56686": "20-bit",
 }
 
 # Default STM32_ST_USE_TIMER per MCU family when an hwdef does NOT override it.
@@ -364,9 +365,9 @@ def check_highres_sampling(text):
             f"`HAL_INS_HIGHRES_SAMPLE` {state}, but this board has {listed} on "
             f"SPI, which supports hi-res FIFO sampling. Boards that enable it "
             f"conventionally set the same bits as `HAL_DEFAULT_INS_FAST_SAMPLE` "
-            f"(bits are runtime IMU instances, not hwdef line numbers). Note it "
-            f"pins the accel to 16G and the gyro to 2000dps and grows the FIFO "
-            f"sample, so declining it is legitimate -- just confirm it is "
+            f"(bits are runtime IMU instances, not hwdef line numbers). It keeps "
+            f"each chip's normal range and costs a 20-byte FIFO sample instead "
+            f"of 16, so declining it is legitimate -- just confirm it is "
             f"deliberate (.agents/references/hwdef.md §7.4)."
         ]
     if unknown:

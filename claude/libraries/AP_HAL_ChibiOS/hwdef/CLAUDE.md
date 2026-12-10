@@ -532,11 +532,11 @@ ArduPilot requires separate commits for each subsystem. The commit message prefi
 *   **IMU:**
     *   `IMU <Driver> SPI:<name> <Rotation>`
     *   Example: `IMU Invensensev3 SPI:imu1 ROTATION_YAW_270`.
-    *   **High-resolution sampling (`HAL_INS_HIGHRES_SAMPLE`):** several Invensensev3 parts can return extra FIFO resolution, and a board with one should normally enable it. Capable chips (see the switch in `AP_InertialSensor_Invensensev3.cpp`): **ICM42688, IIM42652, IIM42653** (19-bit) and **ICM45686** (20-bit). ICM40609/ICM42605/ICM40605 have no hi-res FIFO; ICM42670 has one but the driver marks it "not working" and skips it.
+    *   **High-resolution sampling (`HAL_INS_HIGHRES_SAMPLE`):** several Invensensev3 parts can return extra FIFO resolution, and a board with one should normally enable it. Capable chips (see the switch in `AP_InertialSensor_Invensensev3.cpp`): **ICM42688, IIM42652, IIM42653** (19-bit) and **ICM45686, ICM56686** (20-bit). ICM40609/ICM42605/ICM40605 have no hi-res FIFO; ICM42670 has one but the driver marks it "not working" and skips it.
         *   **SPI only.** The driver sets `highres_sampling` only when the device is on SPI; an I2C-attached IMU silently ignores the bit.
         *   The value is a **bitmask over runtime IMU instances**, and instances are assigned in order of *successful probe* — not by hwdef line number. Boards that list several candidate chips for different populations (Pixhawk6X lists 13 `IMU` lines against a 3-instance cap) still only ever fill instances 0..2, so the mask tracks slots, not lines. In practice set the same bits as `HAL_DEFAULT_INS_FAST_SAMPLE`: `define HAL_INS_HIGHRES_SAMPLE 3` for two IMUs, `7` for three.
         *   It is independent of fast sampling despite conventionally matching it.
-        *   **Trade-off:** hi-res pins the accel to 16G and the gyro to 2000dps, and enlarges the FIFO sample (more SPI bandwidth and DMA-safe buffer). Declining it is legitimate — just do so deliberately.
+        *   **Trade-off:** hi-res keeps each chip's normal range: the ICM42688 and IIM42652 stay at 16G and 2000dps, the IIM42653, ICM45686 and ICM56686 at 32G and 4000dps (the `if (highres_sampling)` block in the driver's `start()`, the same on 4.6.3). What it costs is a 20-byte FIFO sample instead of 16, so a quarter more SPI traffic per sample and a larger DMA-safe buffer. Declining it is legitimate — just do so deliberately. Reviewers: do not tell an author hi-res limits the range. #33427's second review said it would cap two IIM42653s at 16G, and the author had to correct it.
 
 ### 7.5. OSD & Flash
 *   **OSD:** `define OSD_ENABLED 1`, `ROMFS_WILDCARD libraries/AP_OSD/fonts/font*.bin`.

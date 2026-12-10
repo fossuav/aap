@@ -2,7 +2,7 @@
 
 This file provides guidance to Google Antigravity (`agy`) when working with code in this repository.
 
-**Playbook version:** 1.1.3
+**Playbook version:** 1.1.4
 
 ## Precedence and Repository-Local Rules
 

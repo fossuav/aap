@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Playbook version:** 1.7.80
+**Playbook version:** 1.7.81
 
 ## Repository-Local Rules
 
