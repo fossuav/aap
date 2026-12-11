@@ -99,6 +99,21 @@ Check:   for each path that skips a stateful stage, what its reset leaves
          first steps after it runs again.
 Status:  proposed 2026-12-05 from the flight wing's TAKEOFF crash
 
+### ARCH-31: Code that takes over a shared resource gives it back on every exit path
+
+Code that borrows a port, bus or device from its owner returns it, on
+completion, timeout, disable and error alike, in the state it took it:
+owner thread, line settings and locks. An exit path that restores only the
+settings it saw change leaves the state it did not track wrong.
+
+Example: lightdynamix-4.6, 2026-12-11: serial passthrough re-ran begin()
+         on its ports only if the baud had changed, so a USB port stayed
+         owned by the timer thread and received nothing until reboot
+         (fixed upstream in bf4e4a06b6).
+Check:   for each takeover, the state it changes, implicit state such as
+         the owning thread included, and that every exit path restores it.
+Status:  proposed 2026-12-11 from the u-blox GPS firmware passthrough work
+
 ### LOG-7: What the pilot sees reports what changed, not what is normal
 
 A GCS message, OSD item or menu entry reports a fault, a loss, a recovery
