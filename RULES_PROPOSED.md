@@ -114,6 +114,34 @@ Check:   for each takeover, the state it changes, implicit state such as
          the owning thread included, and that every exit path restores it.
 Status:  proposed 2026-12-11 from the u-blox GPS firmware passthrough work
 
+### ARCH-32: A fallback's reference comes from before the primary began to fail
+
+A fallback is calibrated against the primary - an offset, a scale, a bias -
+so that switching to it does not move the state. Learned right up to the
+switch, the calibration takes in whatever disturbed the sources as the
+primary failed, and the switch moves the state by it. Use a value from
+when both were trusted.
+
+Example: an RP2350 quad's loop, 2026-12-11: EKF3's baro offset learned the
+         baro's 19 m pull error, so the fall back from GPS reset height 5 m.
+Check:   for each fallback reference, the period it is learned over, and
+         what stops it learning once the primary's health starts to fail.
+Status:  proposed 2026-12-11 from log 30 of the RP2350 quad
+
+### ARCH-33: A recovered source is checked against its stand-in before the state is reset onto it
+
+A switch back to a source that recovered resets the state onto it. Its
+recovery is often judged on other quantities than the one being reset, so
+the reset quantity is first compared with the source that carried the
+vehicle meanwhile, and a disagreement is blended out or refused, not
+adopted in one step.
+
+Example: the same flight: GPS accuracy cleared on velocity and horizontal
+         position with its altitude 11 m low; EKF3 reset height 12.7 m.
+Check:   for each switch back to a recovered source, what the reset
+         quantity is compared with first, and what a disagreement does.
+Status:  proposed 2026-12-11 from log 30 of the RP2350 quad
+
 ### LOG-7: What the pilot sees reports what changed, not what is normal
 
 A GCS message, OSD item or menu entry reports a fault, a loss, a recovery
