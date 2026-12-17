@@ -346,10 +346,23 @@ arm-triggered log and analysed the landing when asked for the hover.
 python3 .claude/skills/log-analyze/gyro_fft.py <log.bin> --from-time S --to-time S [--axis roll]
 ```
 
-Needs `INS_RAW_LOG_OPT` bit 3 (value 8, e.g. `9` = primary gyro pre and post). The backend then
-logs raw samples at instance `I` and filtered samples at `I + gyro_count`, so the difference
-between the two spectra **is** the filter chain -- measured, not modelled. It prints per-band
-attenuation, decodes the notch configuration, and flags the two config faults below.
+Needs `INS_RAW_LOG_OPT` 9: bit 0 picks the primary gyro and bit 3 logs it before and after the
+filters. Bit 3 alone (8) logs nothing. The backend logs raw samples at instance `I` and
+filtered samples at `I + gyro_count`, so the difference between the two spectra **is** the
+filter chain -- measured, not modelled. It prints per-band attenuation, decodes the notch
+configuration, and flags the two config faults below.
+
+**Do not set `LOG_BITMASK` bit 19 (IMU_RAW, 524288) to get this.**
+- `INS_RAW_LOG_OPT` bit 0 is enough on its own. Bit 19 (`should_log_imu_raw()`) adds every
+  IMU's gyro and accelerometer at the sensor rate, before and after the filters, and stops
+  the batch sampler.
+- On a 4 kHz H743 quad it asked the logger for about 0.9 MB/s:
+  - armed, only 245-310 KB/s reached the card and 850,503 messages were dropped;
+  - the raw gyro survived in about 35 ms bursts, too short to resolve a motor line;
+  - slow loops doubled, and a Lua applet's analysis ran more than six times slower.
+- `INS_RAW_LOG_OPT` 9 alone is about 260 KB/s at 4 kHz: two 32-byte `GYR` records per
+  sample. Make room by clearing PID logging (bit 12) for that flight, and check `DSF.Dp` is
+  0 afterwards.
 
 - **The 0-10 Hz band is the vehicle moving and must pass through.** Low attenuation there is
   correct. Judge the filters on the motor bands only.
@@ -1047,7 +1060,7 @@ When investigating oscillation or tuning issues:
 
 When `VIBE.VibeX/Y/Z` is high (over ~15 m/s² sustained / ~30 peak) or you suspect the notch is mistuned, you can FFT the batch-sampled IMU and read the spectrum directly. `VIBE` gives you the magnitude; the FFT gives you the frequency.
 
-**Prefer `gyro_fft.py` (see the tuning section above).** When `INS_RAW_LOG_OPT` bit 3 is set, `GYR` carries every raw *and* filtered gyro sample at the gyro rate, which is both easier to work with than the batch sampler and the only source that gives a true pre-against-post comparison. Use the ISBH/ISBD route below only when the log predates that setting or has batch data only.
+**Prefer `gyro_fft.py` (see the tuning section above).** With `INS_RAW_LOG_OPT` 9 (not `LOG_BITMASK` bit 19; see the tuning section), `GYR` carries every raw *and* filtered primary gyro sample at the gyro rate, which is both easier to work with than the batch sampler and the only source that gives a true pre-against-post comparison. Use the ISBH/ISBD route below only when the log predates that setting or has batch data only.
 
 **Fallback source: ISBH/ISBD batch samples -- `batch_fft.py`.** When `INS_LOG_BAT_MASK` is set, the IMU logs raw blocks of 2048 samples at the sensor rate (often ~4 kHz) — far above the 400 Hz `IMU` message and fast enough to FFT the motor fundamental. `gyro_fft.py` reads `GYR`, not `ISBD`; for a batch-only log run `batch_fft.py` (tuning section, tool 5), which assembles the blocks and prints per-IMU, pre- and post-filter band RMS, peaks and attenuation in physical units. Do not write a one-off for this. What it handles, so you do not have to:
 
