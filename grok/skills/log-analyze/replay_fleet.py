@@ -57,6 +57,9 @@ SCALE = {'c': 0.01, 'C': 0.01, 'e': 0.01, 'E': 0.01, 'L': 1e-7}
 RFRH_MIN = 20
 SCAN_BYTES = 2 * 1024 * 1024
 XKF1_FIELDS = ('Roll', 'Pitch', 'Yaw', 'VN', 'VE', 'VD', 'PN', 'PE', 'PD')
+# the fields compare and recover read from each kept message
+ROW_FIELDS = {'XKF1': ('TimeUS', 'C') + XKF1_FIELDS, 'XKF5': ('TimeUS', 'C', 'FIX', 'FIY', 'HAGL'),
+              'GPS': ('TimeUS', 'Spd', 'GCrs'), 'MSG': ('TimeUS', 'Message')}
 # GPS rows are 5-10 Hz and XKF1 25 Hz; a row further than this from the nearest
 # estimate is a gap, not a sample
 GPS_MATCH_US = 250000
@@ -268,9 +271,43 @@ def load_run(outdir):
 
 
 def load_pkl(path):
+    """One log's replay results, without the rows too short to hold the fields compare and recover read.
+
+    parse_bin reads only the fields that fit in a record that stops short. A corrupt log cuts one
+    off, and the build can write a shorter message under the id the source log's FMT gives MSG,
+    which then reads as an MSG with no text. Neither is data. 'cut_rows' counts what was left out,
+    per message.
+    """
     if not os.path.exists(path):
         return None
-    return pickle.load(open(path, 'rb'))
+    r = pickle.load(open(path, 'rb'))
+    r['cut_rows'] = {}
+    for name, fields in ROW_FIELDS.items():
+        rows = r.get(name, [])
+        kept = [x for x in rows if all(f in x for f in fields)]
+        if len(kept) != len(rows):
+            r['cut_rows'][name] = len(rows) - len(kept)
+            r[name] = kept
+    return r
+
+
+def cut_note(cut, names):
+    """A note of the rows load_pkl left out, from messages in names; cut maps a message to [rows, logs]."""
+    rows = sum(cut[n][0] for n in names if n in cut)
+    if not rows:
+        return None
+    return "NOTE: %d rows too short for their message left out (%s)" % (rows, ', '.join(
+        '%s %d in %d log%s' % (n, cut[n][0], len(cut[n][1]), '' if len(cut[n][1]) == 1 else 's')
+        for n in names if n in cut))
+
+
+def add_cut(cut, r, names):
+    """Add r's left-out rows, from messages in names, to cut."""
+    for name, n in r['cut_rows'].items():
+        if name in names:
+            entry = cut.setdefault(name, [0, set()])
+            entry[0] += n
+            entry[1].add(r['log'])
 
 
 def gps_rows(r):
@@ -349,12 +386,15 @@ def cmd_compare(args):
     root = common_root(logs) if logs else ''
     only = len(set(before) ^ set(after))
     same, changed, failed = 0, [], []
+    cut = {}
     for log in logs:
         b, a = load_pkl(before[log]), load_pkl(after[log])
         name = os.path.relpath(log, root)
         if b is None or a is None:
             failed.append((name, 'not run yet'))
             continue
+        add_cut(cut, b, ROW_FIELDS)
+        add_cut(cut, a, ROW_FIELDS)
         if b.get('rc') != 0 or a.get('rc') != 0:
             err = b.get('error', '') or a.get('error', '')
             failed.append((name, 'replay exit %s / %s %s' % (b.get('rc'), a.get('rc'), err)))
@@ -368,6 +408,9 @@ def cmd_compare(args):
         changed.append((name, b, a, first, worst, missing, eb - ea, ea - eb))
     print("unchanged %d of %d%s" % (same, same + len(changed) + len(failed),
                                     ("; %d logs in only one run" % only) if only else ""))
+    note = cut_note(cut, ('XKF1', 'XKF5', 'GPS'))
+    if note:
+        print(note)
     for name, why in failed:
         print("FAILED %s: %s" % (name, why))
     totals = {lb: 0.0, la: 0.0}
@@ -408,9 +451,13 @@ def cmd_recover(args):
     logs = [log for log in runs[0][1]['logs'] if all(log in r[2] for r in runs)]
     root = common_root(logs) if logs else ''
     window_us = args.window * 1e6
+    cut = {}
     for log in logs:
         ref = load_pkl(runs[0][2][log])
-        if ref is None or not ref.get('MSG'):
+        if ref is None:
+            continue
+        add_cut(cut, ref, ('MSG', 'GPS'))
+        if not ref.get('MSG'):
             continue
         texts = [(m['TimeUS'], m['Message'].decode(errors='replace') if isinstance(m['Message'], bytes)
                   else m['Message']) for m in ref['MSG']]
@@ -425,6 +472,7 @@ def cmd_recover(args):
             if r is None:
                 print("  %-12s not run" % label)
                 continue
+            add_cut(cut, r, ('XKF1',))
             cells = []
             for n, ts in enumerate(events):
                 per_core = []
@@ -449,6 +497,9 @@ def cmd_recover(args):
                                                 else '>%gs' % args.window))
                 cells.append("#%d %s" % (n + 1, ' '.join(per_core)))
             print("  %-12s %s" % (label, '  '.join(cells)))
+    note = cut_note(cut, ('MSG', 'GPS', 'XKF1'))
+    if note:
+        print(note)
     return 0
 
 

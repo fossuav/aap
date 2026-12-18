@@ -303,7 +303,9 @@ python3 $S recover out/before out/after --after "EKF Source Set 2"
   400 MB rather than tens of GB. It resumes where it stopped, and refuses an
   `OUTDIR` holding a sweep of another binary, argument set or list. `compare`
   warns when both runs used the same binary, which is what a forgotten copy
-  between builds looks like.
+  between builds looks like. Rows too short for their message, a record a
+  corrupt log cut off or another message written under `MSG`'s id, are left
+  out of `compare` and `recover`, and a NOTE says how many.
 - `compare` counts the logs that replayed identically: every re-run `XKF1`
   row and every EKF3 message the same. For each log that moved it reports:
   - when it first moved;
