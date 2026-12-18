@@ -176,6 +176,8 @@ def parse_bin(path):
         if end + 2 <= n and data[end:end + 2] != HEAD:
             j = data.find(HEAD, i + 3)
             end = n if j < 0 else j
+        # a log can stop part way through its last record
+        end = min(end, n)
         if mid == FMT_ID:
             if end - i >= FMT_LEN:
                 fmt = data[i + 9:i + 25].rstrip(b'\0').decode('ascii', 'replace')
