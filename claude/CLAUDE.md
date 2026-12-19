@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Playbook version:** 1.7.84
+**Playbook version:** 1.7.85
 
 ## Repository-Local Rules
 
@@ -614,6 +614,16 @@ Consequences for how you work:
 - The hook needs `core.hooksPath` pointed at it once per clone or sibling checkout:
   `git config core.hooksPath .claude/githooks`. It is local git config, so a clone
   does not carry it. Verify with `git rev-parse --git-path hooks`.
+- A grant reaches only the clone the session started in and that clone's
+  worktrees. `pre_bash_check.py` reads the token from `$CLAUDE_PROJECT_DIR`'s
+  repository, while `grant_push.py` writes it into the repository it runs in and
+  refuses a branch that repository does not have, so in a worktree of a second
+  clone the two never agree. Make a PR branch's worktree from the session's own
+  clone, fetching the branch from its remote first if it was started elsewhere;
+  for a branch only another clone has, give the user the commands to run in their
+  own terminal. Never write the token by hand, or create a stand-in branch to get
+  past the script. #35637's branch lived in a worktree of a second clone, and the
+  grant for its autosquash went unused.
 - Check the current state any time with
   `python3 .claude/skills/prepare-for-push/grant_push.py --status`, and hand
   permission back early with `--revoke` once the pushes are done.

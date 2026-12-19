@@ -112,6 +112,10 @@ python3 .claude/skills/prepare-for-push/grant_push.py --revoke
 - The token is scoped to the branches named and to one remote. Pushing anything
   else needs a fresh grant.
 - It expires. A grant for one push does not silently authorise later work.
+- It covers only the clone the session started in and that clone's worktrees.
+  Minted in a worktree of another clone, it lands where the Bash hook never looks,
+  so a rebase or push there stays blocked. Make the branch's worktree from the
+  session's own clone, or give the user the commands for their own terminal.
 
 ## Your own pushes are not affected
 
