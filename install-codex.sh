@@ -136,6 +136,13 @@ for file in SKILL.md pr_review.py; do
 done
 chmod +x .codex/skills/pr-review/pr_review.py
 
+# worktree skill (makes, builds and tests scratch worktrees)
+mkdir -p .codex/skills/worktree
+for file in SKILL.md worktree.py; do
+    install_file "$SKILLS_URL/worktree/$file" ".codex/skills/worktree/$file"
+done
+chmod +x .codex/skills/worktree/worktree.py
+
 # cleanup skill (has the survey/apply helper for scratch worktrees and branches)
 mkdir -p .codex/skills/cleanup
 for file in SKILL.md cleanup.py; do
@@ -175,6 +182,7 @@ echo "  - /lua-crsf        - Write CRSF transmitter menu scripts"
 echo "  - /lua-vehicle     - Lua vehicle control and movement commands"
 echo "  - /log-analyze    - Analyze DataFlash .bin log files"
 echo "  - /pr-checks      - Download a PR's failing CI checks and identify failing tests"
+echo "  - /worktree       - Make, build and test scratch worktrees, and test before and after a change"
 echo "  - /cleanup        - Remove scratch worktrees and branches, saving anything they hold"
 echo "  - /aap-update     - Check for and install playbook updates"
 echo ""

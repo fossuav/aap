@@ -1041,6 +1041,40 @@ def check_stray_files(scope):
     return out
 
 
+# Lines worth a reviewer's question, not breaches. Keep a pattern only while it is
+# rare: together these fire on about one upstream commit in six.
+RULE_QUESTIONS = [
+    ("ARCH-24", "a number in a condition - what is its reason?", r"if \(.*[<>]=?\s*-?\d*\.?\d*[1-9]\d*f?\b"),
+    ("ARCH-23", "a new parameter - what else could carry the choice?", r"AP_(SUB)?GROUPINFO|GSCALAR\("),
+    ("ARCH-9", "can this block the main loop?", r"scheduler->delay|take_blocking"),
+    ("ARCH-10", "which values can reach this maths?", r"\b(sqrtf?|logf|log10f|acosf|asinf|powf)\("),
+    ("ARCH-12", "is the allocation checked, and its absence handled?", r"NEW_NOTHROW|\bnew \w|\b[mc]alloc\("),
+    ("ARCH-17", "vehicle-specific code in a library?", r"APM_BUILD_\w+"),
+    ("flight-state flag", "how is it set on each vehicle, and when is it wrong?",
+     r"\b(onGround|inFlight|takeOffDetected|land_complete|likely_flying|is_flying|get_time_flying_ms)\b"),
+    ("STYLE-4", "a feature macro tested with #ifdef?", r"^\s*#\s*ifn?def|defined\("),
+    ("STYLE-5", "does this default: hide a new enum value?", r"^\s*default:"),
+    ("STYLE-9", "elapsed time compared by hand?", r"(now|millis\(\)|micros\(\)|_ms|_us)\s*-\s*[\w.\[\]>-]+\s*[<>]"),
+    ("LOG-2", "is this text rate-limited, and does it say what to do?", r"GCS_SEND_TEXT|send_text\("),
+]
+
+
+def check_rules(scope):
+    hits = {}
+    for path, lineno, text in added_lines(scope["rev_range"]):
+        if not path.endswith((".cpp", ".h")) or is_vendored(path) or "/tests/" in path:
+            continue
+        code = re.sub(r'//.*|"[^"]*"', "", text)
+        for rule, ask, pattern in RULE_QUESTIONS:
+            if rule == "ARCH-17" and not path.startswith("libraries/"):
+                continue
+            if re.search(pattern, code):
+                hits.setdefault((rule, ask), []).append("%s:%d %s" % (path, lineno, text.strip()[:100]))
+    return [finding("rules", "note", "%s: %s" % key,
+                    detail="\n        ".join(rows[:12] + ["... %d more" % (len(rows) - 12)] * (len(rows) > 12)))
+            for key, rows in hits.items()]
+
+
 def check_size(scope):
     out = []
     t = scope["totals"]
@@ -1069,6 +1103,7 @@ CHECKS = {
     "flake8": check_flake8,
     "defensive-init": check_defensive_init,
     "astyle": check_astyle,
+    "rules": check_rules,
     "size": check_size,
     "stray-file": check_stray_files,
 }

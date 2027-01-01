@@ -2,7 +2,7 @@
 
 This file provides guidance to Codex (openai.com/codex) when working with code in this repository.
 
-**Playbook version:** 1.3.74
+**Playbook version:** 1.3.75
 
 ## Repository-Local Rules
 
@@ -32,6 +32,7 @@ If skills are installed (`.codex/skills/`), prefer using them over manual comman
 | `/log-analyze <logfile>` | Analyzing DataFlash .bin flight logs |
 | `/pr-checks [PR]` | Downloading a PR's failing CI checks and identifying the failing tests/build errors |
 | `/pr-review [PR]` | Reviewing **your own** PR before a maintainer does - CI gates, parallel review, cold second pass, then fixing what it finds |
+| `/worktree new\|test\|redgreen` | Making, building and testing a scratch worktree in one call, and showing a test fails without the change |
 | `/cleanup [--sweep]` | Removing the scratch worktrees and branches a session made, after saving anything only they hold; run it before ending a session that made them |
 | `/aap-update` | Checking the local playbook version against GitHub and updating |
 
@@ -43,6 +44,7 @@ The corollary for how you work:
 
 - When you catch yourself about to run the same ad-hoc command shape more than once - a `mavlogdump`/`python3 -c` one-liner, a `gh api`/`gh run` loop, a timeout-wrapped invocation - that is a signal to offer to fold it into a skill script.
 - A genuinely one-off custom script should be treated as one-off. Do not collapse complex work into an unreadable one-liner just to avoid creating a small helper.
+- Every call re-reads the whole conversation, so put reads that do not depend on each other into one call, and do not poll a background task: you are told when it ends.
 - Prefer existing skills over hand-rolled commands: `/autotest` (runs via `run_autotest.py`, results via `autotest_results.py`), `/log-analyze` (`log_extract.py`), `/pr-checks` (`ci_failures.py`). Reach for a raw command only when no skill covers the task - and if it recurs, propose a script.
 
 When you propose a new script, say what it folds in, then add it under the relevant skill (with a row in `install-codex.sh`, the README table, and this file if it is a new slash command).

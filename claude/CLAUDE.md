@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Playbook version:** 1.7.88
+**Playbook version:** 1.7.89
 
 ## Repository-Local Rules
 
@@ -33,6 +33,7 @@ If skills are installed (`.claude/skills/`), prefer using them over manual comma
 | `/log-analyze <logfile>` | Analyzing DataFlash .bin flight logs |
 | `/pr-checks [PR]` | Downloading a PR's failing CI checks and identifying the failing tests/build errors |
 | `/pr-review [PR]` | Reviewing **your own** PR before a maintainer does - CI gates, parallel review, Codex cross-check, then fixing what it finds |
+| `/worktree new\|test\|redgreen` | Making, building and testing a scratch worktree in one call, and showing a test fails without the change |
 | `/cleanup [--sweep]` | Removing the scratch worktrees and branches a session made, after saving anything only they hold; run it before ending a session that made them |
 | `/aap-update` | Checking the local playbook version against GitHub and updating |
 | `/prepare-for-push` | **User-invoked only.** Authorising Claude to push named branches; pushes are blocked by a git pre-push hook until this is run |
@@ -45,6 +46,7 @@ The corollary for how you work:
 
 - When you catch yourself about to run the same ad-hoc command shape more than once - a `mavlogdump`/`python3 -c` one-liner, a `gh api`/`gh run` loop, a `timeout`-wrapped invocation - that is a signal to **offer to fold it into a skill script**, not to ask for a broad tool permission. A script can be granted narrowly (`python3 .claude/skills/<skill>/<tool>.py:*`) and wraps the messy parts (timeouts, multi-step `gh` calls, output handling) so subprocess calls inside it never prompt.
 - A genuinely one-off custom script should just prompt once - approve it and move on. Do not reach for a blanket grant to avoid a single prompt, and do not dodge the prompt by collapsing it into a one-liner.
+- Every call re-reads the whole conversation, so put reads that do not depend on each other into one call, and do not poll a background task: you are told when it ends.
 - Prefer existing skills over hand-rolled commands: `/autotest` (runs via `run_autotest.py`, results via `autotest_results.py`), `/log-analyze` (`log_extract.py`), `/pr-checks` (`ci_failures.py`). Reach for a raw command only when no skill covers the task - and if it recurs, propose a script.
 - Hooks are anchored with `"$CLAUDE_PROJECT_DIR/.claude/hooks/..."` so they survive a `cd` into a worktree or sibling clone; keep new hook entries anchored the same way.
 

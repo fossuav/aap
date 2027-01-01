@@ -14,7 +14,7 @@ set -e
 # The skill directories install-antigravity.sh creates. antigravity/sync.py
 # --check fails if this list stops matching antigravity/skills/.
 SKILLS=(
-    aap-update autotest boards build-options build check cleanup explain
+    aap-update autotest boards build-options build check cleanup worktree explain
     find-code find-param hwdef-check hwdef-info log-analyze lua-crsf
     lua-vehicle lua pr-checks pr-review sitl style-check swd-debug
 )

@@ -2,7 +2,7 @@
 
 This file provides guidance to Google Antigravity (`agy`) when working with code in this repository.
 
-**Playbook version:** 1.1.7
+**Playbook version:** 1.1.8
 
 ## Precedence and Repository-Local Rules
 
@@ -41,6 +41,7 @@ This file provides guidance to Google Antigravity (`agy`) when working with code
 | `/log-analyze <logfile>` | Analyzing DataFlash `.bin` flight logs |
 | `/pr-checks [PR]` | Downloading a PR's failing CI checks and identifying errors |
 | `/pr-review [PR]` | Reviewing your own PR (CI gates, parallel review, cold read, fix loop) |
+| `/worktree new\|test\|redgreen` | Making, building and testing scratch worktrees; testing before and after a change |
 | `/cleanup [--sweep]` | Surveying and removing scratch worktrees and branches safely |
 | `/aap-update` | Checking local playbook version against GitHub and updating |
 

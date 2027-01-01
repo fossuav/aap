@@ -6,7 +6,7 @@ This file provides guidance to Grok Build when working with code in this reposit
 
 Grok Build loads every matching instruction file in a directory, and `AGENTS.md` comes after this file. Where this file and another instruction file disagree, follow this file.
 
-**Playbook version:** 1.7.88
+**Playbook version:** 1.7.89
 
 ## Repository-Local Rules
 
@@ -37,6 +37,7 @@ If skills are installed (`.grok/skills/`), prefer using them over manual command
 | `/log-analyze <logfile>` | Analyzing DataFlash .bin flight logs |
 | `/pr-checks [PR]` | Downloading a PR's failing CI checks and identifying the failing tests/build errors |
 | `/pr-review [PR]` | Reviewing **your own** PR before a maintainer does - CI gates, parallel review, Codex cross-check, then fixing what it finds |
+| `/worktree new\|test\|redgreen` | Making, building and testing a scratch worktree in one call, and showing a test fails without the change |
 | `/cleanup [--sweep]` | Removing the scratch worktrees and branches a session made, after saving anything only they hold; run it before ending a session that made them |
 | `/aap-update` | Checking the local playbook version against GitHub and updating |
 
