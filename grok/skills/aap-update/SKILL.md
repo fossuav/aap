@@ -1,6 +1,6 @@
 ---
 name: aap-update
-description: Check the local ArduPilot AI Playbook version against the upstream GitHub version and update if newer. Use when the user asks to update the playbooks, check for playbook updates, or wants to know which version is installed.
+description: Update the ArduPilot AI Playbooks from GitHub. Use when the user asks to update the playbooks, check for playbook updates, or wants to know which version is installed.
 disable-model-invocation: true
 ---
 
@@ -8,57 +8,18 @@ disable-model-invocation: true
 
 # Update ArduPilot AI Playbooks
 
-Compares the `**Playbook version:**` line in the local `AGENT.md` against the same line in the upstream `grok/AGENT.md` on GitHub, and re-runs `install-grok.sh` if the upstream is newer.
-
-## Workflow
-
-### Step 1: Read the local version
-
-The root playbook lives at `./AGENT.md` in an ArduPilot checkout.
-
-```bash
-LOCAL=$(grep -m1 '^\*\*Playbook version:\*\*' ./AGENT.md | sed 's/^\*\*Playbook version:\*\* *//')
-echo "Local: ${LOCAL:-<not found>}"
-```
-
-If `LOCAL` is empty, the installed playbook predates versioning. Treat that as "older than any tagged version" and recommend updating.
-
-### Step 2: Fetch the upstream version
-
-```bash
-REMOTE=$(curl -fsSL https://raw.githubusercontent.com/fossuav/aap/main/grok/AGENT.md \
-    | grep -m1 '^\*\*Playbook version:\*\*' \
-    | sed 's/^\*\*Playbook version:\*\* *//')
-echo "Remote: ${REMOTE:-<not found>}"
-```
-
-If the fetch fails, report the error and stop — do not attempt to update.
-
-### Step 3: Compare and report
-
-- If `LOCAL` equals `REMOTE`: report "Playbooks up to date (version $LOCAL)" and stop.
-- If they differ: use `sort -V` to determine ordering:
-  ```bash
-  NEWER=$(printf '%s\n%s\n' "$LOCAL" "$REMOTE" | sort -V | tail -n1)
-  ```
-  - If `NEWER` equals `REMOTE` and `LOCAL` != `REMOTE`: upstream is ahead — proceed to step 4.
-  - Otherwise (local is ahead, or versions are unorderable): report both versions and ask the user how to proceed. Do not auto-update.
-
-### Step 4: Confirm and run the installer
-
-Show the user the version delta (`$LOCAL → $REMOTE`) and confirm before running:
+The installer does the whole job in one call: it downloads the playbooks
+once, installs only what changed, keeps a `.bak` of anything it replaces, and
+prints the version change. Run it from the root of an ArduPilot checkout.
+Calling this skill is the go-ahead, so do not ask for another or compare
+versions first.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/fossuav/aap/main/install-grok.sh | bash
 ```
 
-The installer downloads each file, diffs against the existing copy, and only writes a `.bak` and replaces the file when the contents actually changed. Files that are unchanged upstream are left alone.
+Report the versions and the files it lists as new or updated, and stop there.
 
-### Step 5: Verify
-
-After the installer finishes, re-read `./AGENT.md` and confirm the version line now matches the upstream version.
-
-## Notes
-
-- This skill must be run from the root of an ArduPilot checkout (the same directory layout `install-grok.sh` requires).
-- The version line format is exactly `**Playbook version:** X.Y.Z` near the top of `grok/AGENT.md` upstream and `AGENT.md` locally.
+- **If it says the playbooks here are newer than GitHub's**, it installed nothing. Tell the user both versions: their own changes may not be pushed yet. Only on their word, go back to GitHub's with `| bash -s -- --force`.
+- **If the user only asked which version is installed**, read the `**Playbook version:**` line of `./AGENT.md` instead.
+- GitHub can serve the previous version for a few minutes after a push.

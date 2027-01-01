@@ -101,7 +101,7 @@ Skills are invoked as `/command` in Claude Code. They pre-authorize necessary to
 | `/lua-vehicle <task>` | Lua vehicle control, movement, RC input |
 | `/log-analyze <logfile>` | Analyze DataFlash .bin logs (messages, params, events, plots) |
 | `/pr-checks [PR]` | Download a PR's failing CI checks and identify the failing tests/build errors |
-| `/aap-update` | Compare local playbook version with GitHub and install updates |
+| `/aap-update [--update-settings]` | Install updates from GitHub; `--update-settings` also lists the permissions and hooks the playbook has that `.claude/settings.json` does not, and adds the ones you pick |
 
 **Write skills** (local only — compile, run tests, launch simulator, edit code):
 

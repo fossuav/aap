@@ -198,6 +198,12 @@ def core_playbook():
     text, count = re.subn(r'^\| `/prepare-for-push` \|.*\n', '', text, flags=re.M)
     if count != 1:
         fail(src, f'expected one /prepare-for-push row, found {count}')
+    text = replace_once(
+        text,
+        '| `/aap-update [--update-settings]` | Updating the playbooks from GitHub; '
+        '`--update-settings` also reviews the permissions and hooks they add |',
+        '| `/aap-update` | Updating the playbooks from GitHub |',
+        src)
 
     # Claude's section is about its permission allow-list; Codex's says the
     # same about helper scripts without it.

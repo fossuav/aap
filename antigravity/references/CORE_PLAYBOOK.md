@@ -35,7 +35,7 @@ If skills are installed (`.agents/skills/`), prefer using them over manual comma
 | `/pr-review [PR]` | Reviewing **your own** PR before a maintainer does - CI gates, parallel review, Codex cross-check, then fixing what it finds |
 | `/worktree new\|test\|redgreen` | Making, building and testing a scratch worktree in one call, and showing a test fails without the change |
 | `/cleanup [--sweep]` | Removing the scratch worktrees and branches a session made, after saving anything only they hold; run it before ending a session that made them |
-| `/aap-update` | Checking the local playbook version against GitHub and updating |
+| `/aap-update` | Updating the playbooks from GitHub |
 
 ## Tooling
 

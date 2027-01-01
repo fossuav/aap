@@ -2,7 +2,7 @@
 
 This file provides guidance to Google Antigravity (`agy`) when working with code in this repository.
 
-**Playbook version:** 1.1.8
+**Playbook version:** 1.1.9
 
 ## Precedence and Repository-Local Rules
 
@@ -43,7 +43,7 @@ This file provides guidance to Google Antigravity (`agy`) when working with code
 | `/pr-review [PR]` | Reviewing your own PR (CI gates, parallel review, cold read, fix loop) |
 | `/worktree new\|test\|redgreen` | Making, building and testing scratch worktrees; testing before and after a change |
 | `/cleanup [--sweep]` | Surveying and removing scratch worktrees and branches safely |
-| `/aap-update` | Checking local playbook version against GitHub and updating |
+| `/aap-update` | Updating the playbooks from GitHub |
 
 ## Build System, SITL, and Autotest
 

@@ -11,7 +11,7 @@
 
 set -e
 
-REPO_URL="https://raw.githubusercontent.com/fossuav/aap/main/antigravity"
+TARBALL_URL="https://codeload.github.com/fossuav/aap/tar.gz/refs/heads/main"
 
 # Each skill directory and the files in it. antigravity/sync.py --check fails
 # if this list stops matching antigravity/skills/.
@@ -50,92 +50,112 @@ if [[ ! -f "wscript" ]] || [[ ! -d "ArduCopter" ]] || [[ ! -d "libraries" ]]; th
     exit 1
 fi
 
-# Function to download a URL to a destination path
-download_file() {
-    local url="$1"
-    local dest="$2"
-
+# Fetch the whole repository once, and run the installer that came with it, so
+# the script and the files are the same commit even just after a push. Separate
+# downloads took up to ten seconds. AAP_SOURCE installs from a local checkout.
+if [[ -z "$AAP_SOURCE" ]]; then
+    download=$(mktemp -d)
+    trap 'rm -rf "$download"' EXIT
     if command -v curl &> /dev/null; then
-        curl -fsSL "$url" -o "$dest"
+        curl -fsSL "$TARBALL_URL" -o "$download/aap.tar.gz"
     elif command -v wget &> /dev/null; then
-        wget -q "$url" -O "$dest"
+        wget -q "$TARBALL_URL" -O "$download/aap.tar.gz"
     else
         echo "Error: curl or wget is required but not installed."
         exit 1
     fi
+    tar xzf "$download/aap.tar.gz" -C "$download" --strip-components=1
+    AAP_SOURCE="$download" bash "$download/install-antigravity.sh" "$@" < /dev/null
+    exit
+fi
+SOURCE_DIR="$AAP_SOURCE/antigravity"
+
+playbook_version() {
+    [[ ! -f "$1" ]] || sed -n 's/^\*\*Playbook version:\*\* *//p' "$1" | sed -n 1p
 }
+OLD_VERSION=$(playbook_version GEMINI.md)
+NEW_VERSION=$(playbook_version "$SOURCE_DIR/GEMINI.md")
+if [[ -n "$OLD_VERSION" && "$1" != "--force" ]] &&
+    [[ "$(printf '%s\n%s\n' "$OLD_VERSION" "$NEW_VERSION" | sort -V | tail -n1)" != "$NEW_VERSION" ]]; then
+    echo "Nothing installed: the playbooks here are $OLD_VERSION, newer than GitHub's $NEW_VERSION."
+    echo "To go back to GitHub's, pass --force (curl ... | bash -s -- --force)."
+    exit 3
+fi
 
-# Download a file and install it at the destination, skipping the backup +
-# overwrite when the existing file already matches what we just downloaded.
+# Install a file unless the one there is the same already, keeping a .bak of
+# one it replaces.
+UNCHANGED=0
 install_file() {
-    local url="$1"
+    local src="$1"
     local dest="$2"
-    local tmp
-    tmp=$(mktemp)
-    download_file "$url" "$tmp"
 
-    if [[ -f "$dest" ]]; then
-        if cmp -s "$tmp" "$dest"; then
-            echo "  Unchanged: $dest"
-            rm -f "$tmp"
-            return
-        fi
+    if [[ ! -f "$dest" ]]; then
+        cp "$src" "$dest"
+        echo "  New:     $dest"
+    elif cmp -s "$src" "$dest"; then
+        UNCHANGED=$((UNCHANGED + 1))
+    else
         cp "$dest" "${dest}.bak"
-        echo "  Backed up existing $dest to ${dest}.bak"
+        cp "$src" "$dest"
+        echo "  Updated: $dest (old copy in ${dest}.bak)"
     fi
-
-    mv "$tmp" "$dest"
-    echo "  Installed: $dest"
 }
 
 echo "Installing Antigravity playbooks to ArduPilot repository..."
 
 # Install root GEMINI.md, the only one Antigravity loads on its own
-install_file "$REPO_URL/GEMINI.md" "./GEMINI.md"
+install_file "$SOURCE_DIR/GEMINI.md" "./GEMINI.md"
 
 # Install AP_Scripting playbooks
 mkdir -p libraries/AP_Scripting
 for file in GEMINI.md GEMINI_CRSF_MENU.md GEMINI_VEHICLE_CONTROL.md; do
-    install_file "$REPO_URL/libraries/AP_Scripting/$file" "libraries/AP_Scripting/$file"
+    install_file "$SOURCE_DIR/libraries/AP_Scripting/$file" "libraries/AP_Scripting/$file"
 done
 
 # Install AP_NavEKF3 summary
 mkdir -p libraries/AP_NavEKF3
-install_file "$REPO_URL/libraries/AP_NavEKF3/GEMINI.md" "libraries/AP_NavEKF3/GEMINI.md"
+install_file "$SOURCE_DIR/libraries/AP_NavEKF3/GEMINI.md" "libraries/AP_NavEKF3/GEMINI.md"
 
 # Install AP_HAL_ChibiOS hwdef summary
 mkdir -p libraries/AP_HAL_ChibiOS/hwdef
-install_file "$REPO_URL/libraries/AP_HAL_ChibiOS/hwdef/GEMINI.md" "libraries/AP_HAL_ChibiOS/hwdef/GEMINI.md"
+install_file "$SOURCE_DIR/libraries/AP_HAL_ChibiOS/hwdef/GEMINI.md" "libraries/AP_HAL_ChibiOS/hwdef/GEMINI.md"
 
 # Install ArduPlane playbook
 mkdir -p ArduPlane
-install_file "$REPO_URL/ArduPlane/GEMINI.md" "ArduPlane/GEMINI.md"
+install_file "$SOURCE_DIR/ArduPlane/GEMINI.md" "ArduPlane/GEMINI.md"
 
 # Install Tools/autotest playbook
 mkdir -p Tools/autotest
-install_file "$REPO_URL/Tools/autotest/GEMINI.md" "Tools/autotest/GEMINI.md"
+install_file "$SOURCE_DIR/Tools/autotest/GEMINI.md" "Tools/autotest/GEMINI.md"
 
 # Install the unabridged playbooks the summaries point to
-echo ""
-echo "Installing Antigravity references..."
 mkdir -p .agents/references
 for file in CORE_PLAYBOOK.md AP_NavEKF3.md hwdef.md; do
-    install_file "$REPO_URL/references/$file" ".agents/references/$file"
+    install_file "$SOURCE_DIR/references/$file" ".agents/references/$file"
 done
 
 # Install Antigravity skills
-echo ""
-echo "Installing Antigravity skills..."
 for entry in "${SKILL_FILES[@]}"; do
     skill="${entry%%:*}"
     mkdir -p ".agents/skills/$skill"
     for file in ${entry#*:}; do
-        install_file "$REPO_URL/skills/$skill/$file" ".agents/skills/$skill/$file"
+        install_file "$SOURCE_DIR/skills/$skill/$file" ".agents/skills/$skill/$file"
         if [[ "$file" == *.py ]]; then
             chmod +x ".agents/skills/$skill/$file"
         fi
     done
 done
+
+echo "  $UNCHANGED files unchanged"
+
+# What is installed and how to use it is only news the first time.
+if [[ "$OLD_VERSION" == "$NEW_VERSION" ]]; then
+    echo "Playbooks: up to date at $NEW_VERSION"
+    exit 0
+elif [[ -n "$OLD_VERSION" ]]; then
+    echo "Playbooks: $OLD_VERSION -> $NEW_VERSION"
+    exit 0
+fi
 
 echo ""
 echo "Installation complete!"

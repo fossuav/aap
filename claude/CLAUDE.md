@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**Playbook version:** 1.7.89
+**Playbook version:** 1.7.90
 
 ## Repository-Local Rules
 
@@ -35,7 +35,7 @@ If skills are installed (`.claude/skills/`), prefer using them over manual comma
 | `/pr-review [PR]` | Reviewing **your own** PR before a maintainer does - CI gates, parallel review, Codex cross-check, then fixing what it finds |
 | `/worktree new\|test\|redgreen` | Making, building and testing a scratch worktree in one call, and showing a test fails without the change |
 | `/cleanup [--sweep]` | Removing the scratch worktrees and branches a session made, after saving anything only they hold; run it before ending a session that made them |
-| `/aap-update` | Checking the local playbook version against GitHub and updating |
+| `/aap-update [--update-settings]` | Updating the playbooks from GitHub; `--update-settings` also reviews the permissions and hooks they add |
 | `/prepare-for-push` | **User-invoked only.** Authorising Claude to push named branches; pushes are blocked by a git pre-push hook until this is run |
 
 ## Tooling and Permissions
