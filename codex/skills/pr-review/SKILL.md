@@ -88,7 +88,8 @@ the round:
 - **label** - the PR carries none of `AIReview`, `DevCallTopic` or `DevCallEU`, so the bot will never review it. Adding one is the user's call.
 - **wait** - the bot has not reviewed the PR head, or CI has not finished. Report the goals and stop: there is nothing to fix until they answer, and a push now restarts both.
 - **rebase** - GitHub reports a conflict with the base. Ask the user before rebasing, since it rewrites the published branch and the push after it is not a fast-forward; rebase onto the freshly fetched base, and on a conflict abort and ask: resolving one is a design decision. The rebase is a new head, so build, then the quick review below.
-- **fix** - the bot's review of the PR head is COMMENT or REQUEST CHANGES, CI failed there, or the local review of unpushed commits asked for changes. The fix round:
+- **triage** - the bot's review of the PR head is COMMENT and CI has not failed. Make step 2's table first. If only low-priority findings are left, the goal is met as it stands: say so, list them, and treat the PR as **done** once CI is green. Code added only to turn a COMMENT into an ACCEPT is the growth step 7 is there to stop. Anything more serious makes it a **fix** round.
+- **fix** - the bot's review of the PR head is REQUEST CHANGES, CI failed there, or the local review of unpushed commits asked for changes. The fix round:
   1. Step 2's table of the bot's findings against your HEAD, and `/pr-checks` for CI. A failure the PR did not cause - a lost runner, a network fetch, an unrelated test timing out - is not fixed in code: give the user `gh run rerun <id> --failed`, once per head.
   2. Step 7 for every fix, all in this round, so one push answers the whole review. Starting `--shepherd` authorises the fixes, as `--fix` does; a finding you would dismiss, or one that needs a design decision, still goes to the user.
   3. A DISPUTED row does not move the bot's verdict by itself: the bot drops a finding the author answers in the thread with the evidence. Draft that reply for the user; never post it.
@@ -111,7 +112,8 @@ Pushing is the user's call. Say that the push starts a new bot
 review and a new CI run, and that the next round is `/pr-review --shepherd`
 once those have answered.
 
-**Rounds.** `goals` lists the bot's verdict for each head it has reviewed. When
+**Rounds.** `goals` lists the bot's verdict for each head it has reviewed, and
+how far the diff has grown since the first review recorded for the branch. When
 a finding comes back after a round that fixed it, or three rounds have not
 moved the verdict, do not start another: say what is not converging, as step 8
 does.
@@ -275,6 +277,23 @@ row already RESOLVED or answered is the whole point of running this first.
 - It lists unanswered human questions as open items too (on #34292, a maintainer question the author had said they would answer). Those are the cheapest rows to close.
 - Its "previous round" table is itself a set of claims. A row it marked RESOLVED that your later changes touched is re-checked, not inherited.
 
+## Step 2a - Red team the design against simpler ones
+
+Before anyone reads the code in detail: a review that starts from the diff
+polishes the design it was given, and a simpler one found afterwards throws
+that work away. Required for every full run on a change to behaviour or a new
+feature; skip it only for a change with no design in it, and say so.
+
+1. **Ask for alternatives without showing the diff.** Give one agent, and one cold task in the step 4 pool unless `--no-codex`, the problem as the user meets it, the evidence for it and the base commit. Do not give it the diff, the branch name or the chosen mechanism, and run it in a scratch worktree at the merge-base, since your checkout contains the answer. Ask for the two or three simplest answers, each with what it would miss and roughly how many lines it takes. They must consider doing nothing, documenting it, refusing the configuration pre-arm, an existing parameter or option, a Lua script, and deleting the code that causes it.
+2. **Then attack the diff.** Ask a second agent, with the diff, for the largest parts that could be deleted with the reported problem still fixed.
+3. **Compare them in a table:** the option, its size, what it misses, and the evidence that the missed case happens and matters. The burden is on the larger design: a case nobody has flown, logged or reported is not a reason for more code. What a simpler option misses must fail safe and be no worse than the base.
+4. **Measure a close call.** Build the simpler version in a scratch worktree and run the PR's own tests against it. A test it fails is a reason for the larger design only if the test checks something a user needs, not how this design works.
+
+If a simpler option stands up, stop and take it to the user before the
+detailed review: changing the design is their decision. If none does, keep the
+table's result as one line per rejected option with the number that settled
+it, for the PR description.
+
 ## Step 3 - Primary review, fanned out
 
 **Read the whole diff yourself. Fan out to do it, do not fan out to avoid it.**
@@ -352,6 +371,30 @@ wrong claim. These findings turn into edits to the user's code.
 unread. Re-check every finding that will drive an edit, set the verdict or
 carry a number against the source yourself before it goes any further. When
 two readers disagree, that is where to look. Do not average them.
+
+## Step 3a - Flash review
+
+For a diff that changes code built for a board. Build the vehicle at the
+merge-base and at HEAD for a 1 MB board (`MatekF405`), and for the board the
+change is aimed at, with `./waf configure --board <board> --consistent-builds`,
+each in its own scratch worktree so the two can build side by side. Then
+compare the ELF files:
+
+```bash
+python3 .codex/skills/pr-review/pr_review.py flash <base-elf> <head-elf>
+```
+
+It prints the change in flash and RAM and the symbols that moved most. Work
+down that list, asking of each one how it could be smaller:
+
+- **Is it needed?** The cheapest symbol is the one step 2a deletes.
+- **Who pays?** A board without the sensor, or with the feature's define off, should pay nothing (ARCH-4). Build it off and compare again. About 1 KB or more goes behind its own define (ARCH-23).
+- **Why that size?** Usual causes: `double` maths, a function inlined or a template instantiated at every caller, text that could be shorter or shared, two copies of nearly the same code, a parameter a constant could replace, 64-bit division, tables not `const`.
+
+Take a saving that leaves the code as easy to read or easier, and re-measure
+it. Do not trade clarity for a few bytes: report that choice instead. The
+measured cost goes in the PR description, and a cost nobody can explain is a
+finding. If the boards were not built, say the flash cost is unmeasured.
 
 ## Step 4 - Codex cross-check
 
@@ -472,6 +515,10 @@ expensive outcome this pipeline produces, because it arrives carrying a review's
 authority. Then work down the list:
 
 1. **Must-fix first**, then should-fix. Leave notes alone unless asked.
+
+   **Every finding gets one of four answers, tried in this order:** fix it by removing or simplifying code; decline it, with the reason; document it as a known limit; or fix it by adding code, with the evidence that the case happens and matters. A finding being correct is not by itself that evidence. Declining or documenting is not open to a defect that can make the vehicle unsafe or worse than the base.
+
+   **A second fix to the same code stops the round.** When a finding is about code an earlier round added, do not patch it again: go back to step 2a for that part and put the simpler design to the user. PR #33585 withdrew four of its own review fixes in six rounds.
 2. **Fix the cause, never the check.** Adding a `# noqa`, widening a `--skip`, or reformatting a vendored file to silence the gate is not a fix.
 3. **Keep the diff surgical.** The Surgical Modification Principle applies to review fixes as much as to the original change - do not tidy sibling code while you are in there. A fix that grows the diff gives the reviewer more to read, not less.
 4. **Put each fix in the commit that introduced the problem**, not in a trailing "address review comments" commit. ArduPilot reviews history, so a whitespace fix belongs squashed into the commit that added the whitespace. **Except a flown commit:** a fix that changes behaviour does not go into a commit that has already flown; it goes on top as a new commit (and a test that needs it in a commit after it) until it has flown, per the root playbook's commit conventions. Only changes that do not affect behaviour - messages, comments, parameter docs, test fixes - are folded into flown commits. That means a rebase or an amend, which rewrite history: **ask the user before either, and never push without being asked.** The push after an autosquash is not a fast-forward, so say so when you ask. `GIT_SEQUENCE_EDITOR=true GIT_EDITOR=true git rebase -i --autosquash <base>` runs the autosquash without an editor. To reword the target commit in the same pass, add an empty commit whose message is `amend! <original subject>`, a blank line, then the full replacement message (`git commit --allow-empty -F msg`); `--fixup` refuses `-F`, and an editor shim that overwrites the whole buffer drops the marker. Where a rebase is not wanted, say so plainly and use fixup commits instead.
@@ -559,6 +606,8 @@ thread.
 
 - Lead with the verdict and the counts: `REQUEST CHANGES - 3 must-fix, 4 should-fix, 2 notes (primary + cold pass, 1 refuted)`.
 - A `--shepherd` round leads instead with the goals `goals` printed and the `next:` it acted on, then what the round did and what the user does next: the push command, the reply to post, or when to run the next round.
+- Say what the red team proposed and why each option was taken or not, and the flash cost by board, or that it was not measured.
+- Say how many lines the diff has grown since the first recorded review (`state save` prints it) and what the growth bought. Growth that only answers review findings is a reason to look at step 2a again.
 - Say which reviewers ran. If `--no-codex` was used, or a Codex task came back empty and was not re-run, say the verdict is single-sourced. Do not present it as cross-checked when it was not.
 - Say which evidence sources you read, or that none are recorded for this checkout. A verdict reached without them is source-only; label it that way.
 - Say which subsystem playbooks the agents were given, and name any playbook section that turned out to describe branch-only code, so it gets fixed at the source rather than rediscovered.

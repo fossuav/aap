@@ -1417,6 +1417,26 @@ def recorded_review():
         return None
 
 
+def diff_lines(base, head):
+    """(added, deleted) lines between two commits, binaries left out."""
+    rows = [row.split("\t") for row in git("diff", "--numstat", base, head).splitlines()]
+    return tuple(sum(int(r[i]) for r in rows if r[i] != "-") for i in (0, 1))
+
+
+def growth(review, head, branch):
+    """How far the diff has grown since the branch's first recorded review, as text."""
+    if not review or not review.get("first") or review.get("branch") != branch:
+        return ""
+    try:
+        now = diff_lines(resolve_base(review.get("base_ref") or None, refresh=False)[1], head)
+    except GitError:
+        return ""
+    first = review["first"]
+    return ("+%d/-%d now, +%d/-%d at the first recorded review (%s), %+d lines net"
+            % (now + (first["added"], first["deleted"], first["head"][:10],
+                      (now[0] - now[1]) - (first["added"] - first["deleted"]))))
+
+
 def next_step(g):
     """The one thing a --shepherd round does next, as (action, reason).
 
@@ -1455,6 +1475,8 @@ def next_step(g):
                          % ", ".join(AI_REVIEW_LABELS))
     if not bot or not bot["at_pr_head"]:
         return "wait", "the bot has not reviewed the PR head yet"
+    if bot["verdict"] == "COMMENT":
+        return "triage", "the bot's review is COMMENT: done if only low-priority findings are left, else fix"
     if bot["verdict"] != "ACCEPT":
         return "fix", "the bot's review of the PR head is %s" % (bot["verdict"] or "without a verdict")
     if ci["overall"] == "none":
@@ -1507,6 +1529,7 @@ def goals_cmd(args):
         "ci": ci_status(info.get("statusCheckRollup")),
         "reviewed": ({"verdict": verdict, "depth": review.get("depth", "full")}
                      if review and review.get("head") == head else None),
+        "growth": growth(review, head, git("rev-parse", "--abbrev-ref", "HEAD").strip()),
     }
     action, reason = next_step(g)
     g["next"] = {"action": action, "reason": reason}
@@ -1556,7 +1579,48 @@ def goals_cmd(args):
     if g["bot_rounds"]:
         print("bot rounds: %d - %s" % (len(g["bot_rounds"]), ", ".join(
             "%s %s" % ((r["head"] or "?")[:10], r["verdict"]) for r in g["bot_rounds"])))
+    if g["growth"]:
+        print("growth:     %s" % g["growth"])
     print("next: %s - %s" % (action, reason))
+
+
+# ----------------------------------------------------------------- flash review
+def elf_sections(elf):
+    """(flash, ram) bytes: text and data are stored in flash, data and bss take RAM."""
+    out = subprocess.run(["arm-none-eabi-size", elf], capture_output=True, text=True, check=True).stdout
+    text, data, bss = (int(v) for v in out.splitlines()[1].split()[:3])
+    return text + data, data + bss
+
+
+def elf_symbols(elf):
+    """{name: bytes in flash}, with a function's compiler-made clones added together."""
+    out = subprocess.run(["arm-none-eabi-nm", "-S", "-C", elf], capture_output=True, text=True, check=True).stdout
+    sizes = {}
+    for line in out.splitlines():
+        m = re.match(r"[0-9a-f]+ ([0-9a-f]+) ([a-zA-Z]) (.+)", line)
+        if m and m.group(2) not in "bB":
+            name = re.sub(r" \[clone [^]]*\]|\.(constprop|part|isra|cold)(\.\d+)?", "", m.group(3))
+            sizes[name] = sizes.get(name, 0) + int(m.group(1), 16)
+    return sizes
+
+
+def flash_cmd(args):
+    try:
+        (flash0, ram0), (flash1, ram1) = elf_sections(args.base_elf), elf_sections(args.head_elf)
+        before, after = elf_symbols(args.base_elf), elf_symbols(args.head_elf)
+    except FileNotFoundError:
+        sys.exit("arm-none-eabi-size and arm-none-eabi-nm are needed, from the ArduPilot toolchain")
+    except subprocess.CalledProcessError as e:
+        sys.exit(e.stderr.strip())
+    print("flash %+d bytes (%d -> %d)" % (flash1 - flash0, flash0, flash1))
+    print("ram   %+d bytes (%d -> %d), heap not counted" % (ram1 - ram0, ram0, ram1))
+    moved = [(after.get(n, 0) - before.get(n, 0), n) for n in set(before) | set(after)]
+    moved = sorted((m for m in moved if m[0]), key=lambda m: (-abs(m[0]), m[1]))
+    for delta, name in moved[:args.top]:
+        kind = "new" if name not in before else "gone" if name not in after else ""
+        print("  %+7d  %-4s %s" % (delta, kind, name))
+    if len(moved) > args.top:
+        print("  %+7d       %d smaller changes" % (sum(d for d, _ in moved[args.top:]), len(moved) - args.top))
 
 
 # ------------------------------------------------------------------ codex pool
@@ -1878,10 +1942,20 @@ def state_cmd(args):
             "base_ref": base_ref, "merge_base": merge_base,
             "when": int(time.time()),
         }
+        # The first review of this branch is what later rounds' growth is measured from.
+        previous = recorded_review() or {}
+        if previous.get("branch") == blob["branch"] and previous.get("first"):
+            blob["first"] = previous["first"]
+        elif merge_base:
+            added, deleted = diff_lines(merge_base, head)
+            blob["first"] = {"head": head, "added": added, "deleted": deleted}
         with open(path, "w") as fh:
             json.dump(blob, fh, indent=2)
         print("recorded %s review of %s at %s (base %s)"
               % (args.depth, blob["branch"], blob["head_short"], base_ref))
+        grown = growth(blob, head, blob["branch"])
+        if grown:
+            print("growth: %s" % grown)
         return
     # diff: what changed since the recorded review
     if not os.path.exists(path):
@@ -2106,6 +2180,11 @@ def main():
     g.add_argument("target", nargs="?", help="PR number/URL (default: current branch)")
     g.add_argument("--json", action="store_true")
 
+    fl = sub.add_parser("flash")
+    fl.add_argument("base_elf", help="ELF built at the merge-base")
+    fl.add_argument("head_elf", help="ELF built at HEAD, for the same board and vehicle")
+    fl.add_argument("--top", type=int, default=25, help="symbols to list")
+
     c = sub.add_parser("codex")
     csub = c.add_subparsers(dest="action", required=True)
     cr = csub.add_parser("run")
@@ -2153,6 +2232,8 @@ def main():
         return state_cmd(args)
     if args.cmd == "thread":
         return thread_cmd(args)
+    if args.cmd == "flash":
+        return flash_cmd(args)
     if args.cmd == "goals":
         return goals_cmd(args)
 
