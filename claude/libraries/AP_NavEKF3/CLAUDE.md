@@ -36,6 +36,14 @@ From `AP_NavEKF3_core.h`:
 
 **An Estimate Fused Into Another Filter Is Not an Independent Measurement** (ARCH-26, confirmed 2026-11-14):
 - A filter's errors persist from step to step, so fusing its output every step as if independent makes the receiving filter overconfident and shuts out the sensors that could correct it. Fuse at the rate new information enters, or inflate the noise for the correlation.
+- The same holds for a reference learned from an estimate: where one state is learned from another plus a measurement, switching to correct the second from the first carries its error across unchanged. Before a switch counts as a correction, it needs evidence for the shared offset that does not come from the estimate being corrected.
+
+**An IMU Stillness Test Cannot See Constant Velocity** (ARCH-28, confirmed 2027-01-01):
+- Accelerometers and gyros measure acceleration and rotation, not velocity: in a steady descent or at terminal velocity they read about 1 g and calm. A value learned or a state latched while such a test passes can be taken in motion, so it needs a second signal that does see motion.
+
+**A Switch Between Sources Does Not Carry the Failing One's Error Into the State** (ARCH-32, confirmed 2027-01-01):
+- A fallback is calibrated against the primary - an offset, a scale, a bias - so that switching to it does not move the state. Use a calibration from when both were trusted: one learned right up to the switch takes in whatever disturbed the sources as the primary failed.
+- A switch back to a recovered source resets the state onto it, and its recovery is often judged on other quantities than the one being reset. Compare the reset quantity first with the source that carried the vehicle meanwhile, and blend out or refuse a disagreement rather than adopt it in one step.
 
 ## Data Abstraction Layer (DAL) and EKF Replay
 
@@ -50,6 +58,9 @@ From `AP_NavEKF3_core.h`:
 
 **Data That Changes Rarely Gets a Replay Message of Its Own** (REPLAY-4, confirmed 2026-11-14):
 - A replay message is rewritten whole whenever any of its fields changes, so data that changes far less often than the message it would join - a calibration limit, a configured value - goes in its own message, written when it changes and at the start of each log, rather than costing log space in every frame.
+
+**An Event That Changes Filter State Is Logged Where Replay Will Apply It in Flight Order** (REPLAY-5, confirmed 2027-01-01):
+- Replay reproduces a flight only if each input reaches the filter at the same point in its update sequence as in flight. A call from outside the update that can change states or covariances - an origin or position set, a reset, a source or core switch - ends the pending DAL frame (`end_frame()`) before it is logged, or Replay applies it an update early.
 
 ### Why the DAL Exists
 

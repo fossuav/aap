@@ -2,7 +2,7 @@
 
 This file provides guidance to Google Antigravity (`agy`) when working with code in this repository.
 
-**Playbook version:** 1.1.4
+**Playbook version:** 1.1.5
 
 ## Precedence and Repository-Local Rules
 
@@ -77,7 +77,7 @@ Tools/autotest/autotest.py test.Copter.<TestMethod>
 
 Full rationale and examples are in `.agents/references/CORE_PLAYBOOK.md`.
 
-### Architectural Rules (`ARCH-1` to `ARCH-26`)
+### Architectural Rules (`ARCH-1` to `ARCH-32`)
 
 - **ARCH-1 (Shared state is a contract):** Changing what shared state means or when it is set updates every reader; report which readers were checked. Publish via `const` accessors.
 - **ARCH-2 (Test for what you need, not a proxy):** Test directly for position, healthy sensor, or link rather than proxies like a cleared failsafe.
@@ -104,7 +104,10 @@ Full rationale and examples are in `.agents/references/CORE_PLAYBOOK.md`.
 - **ARCH-23 (Parameters earn their flash; >=1 KB sits behind a define):** Prefer constants, auto defaults, or `_OPTIONS` bits before adding a parameter; state flash cost and added params in the PR.
 - **ARCH-24 (Flight thresholds have a checkable reason):** Derive from sensor noise/filter variance/existing named constant, or justify with multi-airframe logs; never bare magic numbers — use `static constexpr` with unit suffix and comment.
 - **ARCH-25 (Feed-forward models the vehicle, not command limits):** Derive feed-forward from vehicle estimates, never command-shaping parameters.
-- **ARCH-26 (Filter outputs are not independent measurements):** Do not fuse another filter's correlated output every step without rate-limiting or inflated noise.
+- **ARCH-26 (Filter outputs are not independent measurements):** Do not fuse another filter's correlated output every step without rate-limiting or inflated noise. A reference learned from an estimate cannot correct it.
+- **ARCH-28 (IMU stillness cannot see constant velocity):** Anything learned or latched under it needs a second signal that sees motion.
+- **ARCH-31 (Give a borrowed resource back on every exit):** Restore owner thread, line settings and locks on completion, timeout, disable and error.
+- **ARCH-32 (A source switch does not carry the failing one's error):** Calibrate a fallback from when both were trusted; check a recovered source's reset quantity against its stand-in.
 - **Flight-state flags (`onGround`, `inFlight`, `takeOffDetected`, `land_complete`, `is_flying()`):** Per-vehicle opinions that can read wrong in flight; check every vehicle class and require a second independent signal before fabricating zero-velocity/zero-flow/height observations.
 
 ### Style, Memory, Logging, and Replay Rules
@@ -126,8 +129,8 @@ Full rationale and examples are in `.agents/references/CORE_PLAYBOOK.md`.
   13. An array holds one kind of value (one per core, axis or instance); different quantities get separate members named for what each is, never an index map.
 - **Math, Types & Memory:** NED frame (`X`=N, `Y`=E, `Z`=Down); unit suffixes (`_m`, `_cm`, `_rad`, `_deg`, `_rads`, `_dps`, `_ms`, `_mss`, `_ms`/`_us`); float literals `1.0f`; multiply instead of divide; `is_zero()`, `is_positive()`, `is_negative()`, `is_equal()`; `static_cast` before bitwise/mixed-width ops; verify exact signatures in headers before calling any API; enumerate domain-math inputs (`sqrt`, `log`, `acos`, `asin`, `/`); no `malloc`/`new` in flight code; prefer embedded objects or `calloc`/`free` over `new[]`/`delete[]`.
 - **Parameters:** `@Param`, `@DisplayName`, `@Description`, `@Values`/`@Bitmask`, `@Range`, `@Units`, `@Increment`, `@User`, `@RebootRequired`, `@Vehicles`; full name <= 16 chars; never change an existing `AP_GROUPINFO` index.
-- **LOG-1..6:** (1) Append log fields at end; short stable names; doc every new message. (2) `GCS_SEND_TEXT()` only (never `printf`), rare, rate-limited, actionable. (3) Libraries log their own state under their own log bit. (4) State bandwidth cost; do not log unused lanes/features. (5) Monotonic `TimeUS`; older samples carry their own sample timestamp. (6) Report configured backend startup failures without flooding unconfigured features or blocking boot.
-- **REPLAY-1..4:** (1) Extend existing DAL messages at end with explicit alignment padding and zero=old-behaviour. (2) Keep retired DAL fields as `unused`, never reuse. (3) Everything EKF reads at runtime enters through `AP_DAL`. (4) Infrequently changing config gets its own DAL message written on change and log start.
+- **LOG-1..6, 8:** (1) Append log fields at end; short stable names; doc every new message. (2) `GCS_SEND_TEXT()` only (never `printf`), rare, rate-limited, actionable; report changes, not normal states. (3) Libraries log their own state under their own log bit. (4) State bandwidth cost; do not log unused lanes/features. (5) Monotonic `TimeUS`; older samples carry their own sample timestamp. (6) Report configured backend startup failures without flooding unconfigured features or blocking boot. (8) Use the pilot's words, not the code's.
+- **REPLAY-1..5:** (1) Extend existing DAL messages at end with explicit alignment padding and zero=old-behaviour. (2) Keep retired DAL fields as `unused`, never reuse. (3) Everything EKF reads at runtime enters through `AP_DAL`. (4) Infrequently changing config gets its own DAL message written on change and log start. (5) An event that changes filter state calls `end_frame()` before it is logged.
 - **Surgical Modification:** Smallest diff strictly in scope; never tidy sibling code, normalize adjacent whitespace, or add `{0}`/`= 0` to existing members; keep `AP_<FEATURE>_ENABLED` guards; never modify `modules/`. Where a request can be read more than one way and the readings lead to different code, ask which is meant before editing; offer improvements outside the request instead of making them. Hand over complete code: no `...`, `TODO` or empty body standing in for logic the request needs, unless a stub was asked for.
 
 ## Commit Conventions and Git Safety

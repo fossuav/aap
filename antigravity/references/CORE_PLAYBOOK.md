@@ -312,6 +312,9 @@ loc.offset(offset_ned.x, offset_ned.y);
 - Sensor drivers split into a backend, whose periodic callback runs on the device's bus thread, and a frontend that runs in the main loop. The callback reads the device and writes only the backend's own accumulators, under the backend's semaphore (`_sem`). The frontend's `update()` calls the backend's `update()` or `read()`, which takes the same semaphore, copies the accumulated data into the frontend's state and resets it.
 - That copy is the synchronisation point: the frontend's state, and everything downstream of it - AHRS, the EKF, the vehicle - is read and written only on the main thread (the shared-data line of ARCH-9). A callback never calls out of its backend into the frontend or another library, and code that adds state on a path a callback can reach first checks which thread runs it. The BMP280 barometer (`_timer()` accumulates, `update()` copies out with `_copy_to_frontend()`), the VL53L1X range finder and the HereFlow flow driver (a `new_data` flag set in the callback, published from `update()`) keep this. Not every driver does yet: PulsedLightLRF writes the frontend's state from its I2C callback, Pixart reads the AHRS gyro in its, the compass publishes its raw field from the bus thread, and PX4Flow called `_update_frontend()` from its timer, which ran the EKF and the Replay logging on the bus thread (#33484).
 
+**Code That Takes Over a Shared Resource Gives It Back on Every Exit Path** (ARCH-31, confirmed 2027-01-01):
+- Code that borrows a port, bus or device from its owner returns it on completion, timeout, disable and error alike, in the state it took it: owner thread, line settings and locks. An exit path that restores only the settings it saw change leaves the state it did not track wrong.
+
 **internal_error Is for the Impossible, Not the Unexpected** (ARCH-15, confirmed 2026-10-16):
 - `INTERNAL_ERROR` marks a state the code believes cannot happen - "land now, do not fly again until the bug is fixed" (peterbarker, #24196) - so it reaches the logs and watchdog dumps without asserts. If a sensor, a GCS or a parameter can cause the condition, it is input handling, not an internal error. Harmless misuse is not raised either, and a non-critical fault at startup is recorded rather than leaving the board unbootable.
 
@@ -488,6 +491,7 @@ uint32_t val = (payload[1] << 8) | payload[0];
 
 **GCS Text Is Rare, Rate-Limited, and Tells the User What to Do** (LOG-2, confirmed 2026-11-14):
 - A message goes through `GCS_SEND_TEXT`, at most once per interval, and says what to do about it. Nothing repeats while the user deliberately holds against a limit or duplicates what the GCS already shows from telemetry, and a condition critical enough to warn about may belong in a pre-arm check instead.
+- What the pilot sees reports a fault, a loss, a recovery or a switch they should know about. A normal state that persists gets no message, a value the pilot has just set is not echoed back, and an OSD or menu item that only ever reads OK does not earn its place on screen.
 
 **A Library Logs Its Own Data, Under Its Own Log Bit** (LOG-3, confirmed 2026-11-14):
 - A controller or sensor library writes the messages that describe it, with its own enable bit and rate, rather than leaving the vehicle or another library to log it.
@@ -500,6 +504,9 @@ uint32_t val = (payload[1] << 8) | payload[0];
 
 **A Failure the User Must Act On Reaches Them Where They Will See It** (LOG-6, confirmed 2026-11-14):
 - A configured backend that fails to start says so rather than failing silently. An error before the GCS is up cannot use STATUSTEXT, and one that stops the boot looks like a bricked board, so the channel suits when it fires. Nothing alarming is reported for a feature the user has not configured.
+
+**Text the Pilot Reads Uses the Pilot's Words, Not the Code's** (LOG-8, confirmed 2027-01-01):
+- GCS and pre-arm messages, parameter display names and descriptions, and OSD and menu labels name the effect, the setting or the sensor as the pilot knows it, with the term ArduPilot already uses for it. A member, enum or state name the pilot cannot find in the parameter list or the documentation means the text was written from the code.
 
 ### Comments and Documentation
 

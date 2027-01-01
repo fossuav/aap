@@ -3,5 +3,6 @@
 # ARCH-26: An estimate fused into another filter is not an independent measurement
 
 - A filter's errors persist from step to step, so fusing its output every step as if independent makes the receiving filter overconfident and shuts out the sensors that could correct it. Fuse at the rate new information enters, or inflate the noise for the correlation.
+- The same holds for a reference learned from an estimate: where one state is learned from another plus a measurement, switching to correct the second from the first carries its error across unchanged. Before a switch counts as a correction, it needs evidence for the shared offset that does not come from the estimate being corrected.
 
 Confirmed 2026-11-14. Part of the AP_NavEKF3 playbook, under [Filter Rules](../claude/libraries/AP_NavEKF3/CLAUDE.md#filter-rules). [All architectural rules](../README.md#architectural-rules)

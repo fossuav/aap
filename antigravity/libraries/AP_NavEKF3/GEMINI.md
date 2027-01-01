@@ -24,11 +24,14 @@ From `AP_NavEKF3_core.h`:
 ## Filter & Replay Rules
 
 - **ARCH-21 (Masked filter state keeps covariance consistent):** `P = P - K*H*P` is only right for optimal gain. Update a masked state in Joseph form, or decorrelate it before computing gain.
-- **ARCH-26 (Filter outputs are not independent measurements):** Fuse correlated outputs from another filter only at the rate new information enters, or inflate noise.
+- **ARCH-26 (Filter outputs are not independent measurements):** Fuse correlated outputs from another filter only at the rate new information enters, or inflate noise. A reference learned from an estimate cannot correct that estimate.
+- **ARCH-28 (IMU stillness cannot see constant velocity):** Anything learned or latched under an IMU stillness test needs a second signal that sees motion.
+- **ARCH-32 (A source switch does not carry the failing one's error):** Calibrate a fallback from when both sources were trusted; compare a recovered source's reset quantity with its stand-in before resetting onto it.
 - **REPLAY-1:** Append new DAL replay fields at the end of existing messages with explicit `unused` alignment bytes; zero must preserve old behaviour.
 - **REPLAY-2:** Keep retired DAL fields in place renamed `unused`; never reuse a retired field's meaning.
 - **REPLAY-3:** Everything EKF reads at runtime (sensor data, properties, vehicle flags, cached config) must come through `AP_DAL`.
 - **REPLAY-4:** Infrequently changing config gets its own DAL message, written on change and at log start.
+- **REPLAY-5:** An event from outside the update that changes filter state calls `end_frame()` before it is logged.
 
 ## Flight-State Flags Warning
 

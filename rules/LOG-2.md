@@ -3,5 +3,6 @@
 # LOG-2: GCS text is rare, rate-limited, and tells the user what to do
 
 - A message goes through `GCS_SEND_TEXT`, at most once per interval, and says what to do about it. Nothing repeats while the user deliberately holds against a limit or duplicates what the GCS already shows from telemetry, and a condition critical enough to warn about may belong in a pre-arm check instead.
+- What the pilot sees reports a fault, a loss, a recovery or a switch they should know about. A normal state that persists gets no message, a value the pilot has just set is not echoed back, and an OSD or menu item that only ever reads OK does not earn its place on screen.
 
 Confirmed 2026-11-14. Part of the root playbook, under [Logging and GCS Messages](../claude/CLAUDE.md#logging-and-gcs-messages). [All rules](../README.md#architectural-rules)

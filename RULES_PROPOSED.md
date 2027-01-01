@@ -44,45 +44,6 @@ Status:  proposed <date>
 
 ## Proposed
 
-### ARCH-27: An event that changes filter state is logged where Replay will apply it in flight order
-
-Replay reproduces a flight only if each input reaches the filter at the
-same point in its update sequence as in flight. A call from outside the
-update that can change states or covariances - an origin or position set,
-a reset, a source switch - ends the pending DAL frame before it is logged.
-
-Example: gps-denied-ardupilot 2026-11-17: log_SetOriginLLH3() did not end
-         the frame, so replays diverged from the origin set onwards.
-Check:   each DAL log_* call made outside UpdateFilter() from an entry point
-         that can change states ends the frame first.
-Status:  proposed 2026-11-17 from the gps-denied review
-
-### ARCH-28: An IMU stillness test cannot see constant velocity
-
-Accelerometers and gyros measure acceleration and rotation, not velocity:
-in a steady descent or at terminal velocity they read about 1 g and calm.
-A value learned or a state latched while such a test passes can be taken
-in motion, so it needs a second signal that does see motion.
-
-Example: #34292, 2026-11-18: a ground range reference learned under
-         onGroundNotMoving was learned 10 m up in a re-armed fall.
-Check:   each value learned or state latched under an IMU stillness test,
-         and what confirms the vehicle is not moving.
-Status:  proposed 2026-11-18 from the #34292 self-review
-
-### ARCH-29: A reference learned from an estimate cannot correct that estimate
-
-Where one state is learned from another plus a measurement, switching to
-correct the second from the first carries its error across unchanged.
-Before a switch counts as a correction, it needs evidence for the shared
-offset that does not come from the estimate being corrected.
-
-Example: a flow quad's throw, 2026-11-25: the terrain state learned from a
-         wrong baro-era height; switching to range height kept the 1.7 m.
-Check:   for each reference a switch or reset adopts, what it was learned
-         from, and what independent evidence fixes their shared offset.
-Status:  proposed 2026-11-25 from a customer log's Replay A/B
-
 ### ARCH-30: A stage a controller bypasses restarts at the demand or at the vehicle, not between
 
 When a controller skips a stateful stage - input shaping, a filter, a
@@ -97,82 +58,20 @@ Example: a flying wing, 2026-12-05: Plane's pitch shaper, reset to the
 Check:   for each path that skips a stateful stage, what its reset leaves
          the state at, and whether the stage can pass the demand on its
          first steps after it runs again.
-Status:  proposed 2026-12-05 from the flight wing's TAKEOFF crash
-
-### ARCH-31: Code that takes over a shared resource gives it back on every exit path
-
-Code that borrows a port, bus or device from its owner returns it, on
-completion, timeout, disable and error alike, in the state it took it:
-owner thread, line settings and locks. An exit path that restores only the
-settings it saw change leaves the state it did not track wrong.
-
-Example: lightdynamix-4.6, 2026-12-11: serial passthrough re-ran begin()
-         on its ports only if the baud had changed, so a USB port stayed
-         owned by the timer thread and received nothing until reboot
-         (fixed upstream in bf4e4a06b6).
-Check:   for each takeover, the state it changes, implicit state such as
-         the owning thread included, and that every exit path restores it.
-Status:  proposed 2026-12-11 from the u-blox GPS firmware passthrough work
-
-### ARCH-32: A fallback's reference comes from before the primary began to fail
-
-A fallback is calibrated against the primary - an offset, a scale, a bias -
-so that switching to it does not move the state. Learned right up to the
-switch, the calibration takes in whatever disturbed the sources as the
-primary failed, and the switch moves the state by it. Use a value from
-when both were trusted.
-
-Example: an RP2350 quad's loop, 2026-12-11: EKF3's baro offset learned the
-         baro's 19 m pull error, so the fall back from GPS reset height 5 m.
-Check:   for each fallback reference, the period it is learned over, and
-         what stops it learning once the primary's health starts to fail.
-Status:  proposed 2026-12-11 from log 30 of the RP2350 quad
-
-### ARCH-33: A recovered source is checked against its stand-in before the state is reset onto it
-
-A switch back to a source that recovered resets the state onto it. Its
-recovery is often judged on other quantities than the one being reset, so
-the reset quantity is first compared with the source that carried the
-vehicle meanwhile, and a disagreement is blended out or refused, not
-adopted in one step.
-
-Example: the same flight: GPS accuracy cleared on velocity and horizontal
-         position with its altitude 11 m low; EKF3 reset height 12.7 m.
-Check:   for each switch back to a recovered source, what the reset
-         quantity is compared with first, and what a disagreement does.
-Status:  proposed 2026-12-11 from log 30 of the RP2350 quad
-
-### LOG-7: What the pilot sees reports what changed, not what is normal
-
-A GCS message, OSD item or menu entry reports a fault, a loss, a recovery
-or a switch the pilot should know about. A normal state that persists gets
-no message, a value the pilot has just set is not echoed back, and an item
-that only ever reads OK does not earn its place on screen.
-
-Example: aap's CRSF menu playbook, 2026-12-08: its example callbacks sent
-         each new value to the GCS, which the transmitter already showed.
-Check:   each new message or on-screen item, and what it shows while
-         nothing is wrong.
-Status:  proposed 2026-12-08 from the "LLM UI Smells" gist
-         (https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb);
-         extends LOG-2
-
-### LOG-8: Text the pilot reads uses the pilot's words, not the code's
-
-GCS and pre-arm messages, parameter display names and descriptions, and
-OSD and menu labels name the effect, the setting or the sensor as the pilot
-knows it. A member, enum or state name the pilot cannot find in the
-parameter list or the documentation means the text was written from the
-code.
-
-Example: the same gist, 2026-12-08: a database field, relation: known,
-         became the label "Save 3 contacts as known people". The playbook
-         already asks this of a PR's opening paragraphs.
-Check:   each new user-facing string, read by someone who has not seen
-         the source.
-Status:  proposed 2026-12-08 from the same gist
+Status:  proposed 2026-12-05 from the flight wing's TAKEOFF crash; held 2027-01-01:
+         IamPete1 questions on #35564, still open, whether a reset to the
+         demand is right, since it passes the accel and jerk limits
 
 ## Confirmed
+
+- **The 2027-01-01 batch** - from the user, without the examples
+  (1.7.86/1.3.72/1.1.5). **ARCH-31** is in the root playbook after ARCH-18
+  and **LOG-8** after LOG-6. **ARCH-28** and **ARCH-32** are in the EKF3
+  playbook's Filter Rules. **REPLAY-5** was proposed as ARCH-27, and gained
+  #35366 as a second case: an EKF primary switch logged inside the frame
+  replayed an update early. Three numbers are retired, not to be reused:
+  ARCH-29 is now ARCH-26's second bullet, ARCH-33 is ARCH-32's second
+  bullet, and LOG-7 is LOG-2's second bullet.
 
 - **STYLE-13** - confirmed 2026-12-09 from the user, without its example
   (#34362's touchdown progress heights, one array holding the height since

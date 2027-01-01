@@ -525,6 +525,9 @@ Proposed rules that are still waiting for confirmation, and rejected ones with t
 | [ARCH-24](rules/ARCH-24.md) | A threshold in flight code has a reason a reviewer can check | 2026-11-05 |
 | [ARCH-25](rules/ARCH-25.md) | A feed-forward term models the vehicle, not a setting that shapes the command | 2026-11-14 |
 | [ARCH-26](rules/ARCH-26.md) | An estimate fused into another filter is not an independent measurement | 2026-11-14 |
+| [ARCH-28](rules/ARCH-28.md) | An IMU stillness test cannot see constant velocity | 2027-01-01 |
+| [ARCH-31](rules/ARCH-31.md) | Code that takes over a shared resource gives it back on every exit path | 2027-01-01 |
+| [ARCH-32](rules/ARCH-32.md) | A switch between sources does not carry the failing one's error into the state | 2027-01-01 |
 | [STYLE-1](rules/STYLE-1.md) | A name says what the thing is or does | 2026-11-14 |
 | [STYLE-2](rules/STYLE-2.md) | A comment stays true, and says what the code cannot | 2026-11-14 |
 | [STYLE-3](rules/STYLE-3.md) | A type fits the values it holds | 2026-11-14 |
@@ -544,10 +547,12 @@ Proposed rules that are still waiting for confirmation, and rejected ones with t
 | [LOG-4](rules/LOG-4.md) | Logging costs bandwidth, and a change says how much it adds | 2026-11-14 |
 | [LOG-5](rules/LOG-5.md) | Log time never goes backwards, and data sampled earlier says when | 2026-11-14 |
 | [LOG-6](rules/LOG-6.md) | A failure the user must act on reaches them where they will see it | 2026-11-14 |
+| [LOG-8](rules/LOG-8.md) | Text the pilot reads uses the pilot's words, not the code's | 2027-01-01 |
 | [REPLAY-1](rules/REPLAY-1.md) | New replay data extends the message it travels with | 2026-11-14 |
 | [REPLAY-2](rules/REPLAY-2.md) | A retired replay field keeps its place, and its meaning is never reused | 2026-11-14 |
 | [REPLAY-3](rules/REPLAY-3.md) | Everything the EKF reads at run time comes through the DAL | 2026-11-14 |
 | [REPLAY-4](rules/REPLAY-4.md) | Data that changes rarely gets a replay message of its own | 2026-11-14 |
+| [REPLAY-5](rules/REPLAY-5.md) | An event that changes filter state is logged where replay will apply it in flight order | 2027-01-01 |
 <!-- end of rules index -->
 
 ---
