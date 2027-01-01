@@ -177,6 +177,15 @@ Status:  proposed 2027-01-01 from the review mining (tests_cover_new_code,
 
 ## Confirmed
 
+- **ARCH-37** - confirmed 2027-01-01 from the user, without its examples, in
+  the root playbook after ARCH-7 (1.7.88/1.3.74/1.1.7). ARCH-7 limits
+  mechanisms; this limits how much of the problem to solve. `/pr-review`
+  applies it. Its examples: #34456 grew to eleven commits, and the version
+  that merged mostly refuses the request; #35614 ended as a fixed default
+  and a pre-arm check; #32768's repeated reset while disarmed caused the
+  problems that resetting only at arming avoids; #33585 withdrew four of
+  its own review fixes in six rounds.
+
 - **The 2027-01-01 batch** - from the user, without the examples
   (1.7.86/1.3.72/1.1.5). **ARCH-31** is in the root playbook after ARCH-18
   and **LOG-8** after LOG-6. **ARCH-28** and **ARCH-32** are in the EKF3

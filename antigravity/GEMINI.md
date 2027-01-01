@@ -2,7 +2,7 @@
 
 This file provides guidance to Google Antigravity (`agy`) when working with code in this repository.
 
-**Playbook version:** 1.1.6
+**Playbook version:** 1.1.7
 
 ## Precedence and Repository-Local Rules
 
@@ -86,6 +86,7 @@ Full rationale and examples are in `.agents/references/CORE_PLAYBOOK.md`.
 - **ARCH-5 (Safety logic is judged by what it does when wrong):** Trigger failsafes on lost flight dependencies, separate trigger from action, never weaken existing failsafes, and design disarm/land/mode-change logic for false positives.
 - **ARCH-6 (Do not break what users already have):** Keep existing configs, GCS, logs, and scripts working; state, migrate, and release-note user-visible changes.
 - **ARCH-7 (Simplest design that does the job):** Avoid speculative queues, flags, or mirrored state; keep one source of truth.
+- **ARCH-37 (Simple beats complete):** Build the simplest version that fixes the reported problem, say what it leaves out, and stop. More code needs evidence that the case happens and matters; what is left out must fail safe. A review finding is not by itself a reason to add code: when fixes need fixes, cut the design back. Before a PR, red team the design against simpler ones and review its flash cost.
 - **ARCH-8 (Reuse before you write):** Extend existing base classes or shared libraries rather than duplicating.
 - **ARCH-9 (The main loop never waits):** Never block, busy-wait, or sleep on the main thread; protect cross-thread data with `WITH_SEMAPHORE`.
 - **ARCH-10 (Nothing from outside is trusted):** Bound loops/buffers, validate parameters/sensor/wire inputs, never index arrays from user-set parameters.

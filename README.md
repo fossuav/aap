@@ -528,6 +528,7 @@ Proposed rules that are still waiting for confirmation, and rejected ones with t
 | [ARCH-28](rules/ARCH-28.md) | An IMU stillness test cannot see constant velocity | 2027-01-01 |
 | [ARCH-31](rules/ARCH-31.md) | Code that takes over a shared resource gives it back on every exit path | 2027-01-01 |
 | [ARCH-32](rules/ARCH-32.md) | A switch between sources does not carry the failing one's error into the state | 2027-01-01 |
+| [ARCH-37](rules/ARCH-37.md) | A simple solution that covers most of the need beats a complete one that is hard to follow | 2027-01-01 |
 | [STYLE-1](rules/STYLE-1.md) | A name says what the thing is or does | 2026-11-14 |
 | [STYLE-2](rules/STYLE-2.md) | A comment stays true, and says what the code cannot | 2026-11-14 |
 | [STYLE-3](rules/STYLE-3.md) | A type fits the values it holds | 2026-11-14 |

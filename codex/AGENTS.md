@@ -2,7 +2,7 @@
 
 This file provides guidance to Codex (openai.com/codex) when working with code in this repository.
 
-**Playbook version:** 1.3.73
+**Playbook version:** 1.3.74
 
 ## Repository-Local Rules
 
@@ -286,6 +286,10 @@ loc.offset(offset_ned.x, offset_ned.y);
 
 **Prefer the Simplest Design That Does the Job** (ARCH-7, confirmed 2026-10-14):
 - Do not add a queue, an option, a state flag or a mechanism for a small or hypothetical gain. Use the constructs the codebase already uses, and keep one source of truth rather than mirroring it in new state. For each new option, flag or mechanism, ask what fails without it.
+
+**A Simple Solution That Covers Most of the Need Beats a Complete One That Is Hard to Follow** (ARCH-37, confirmed 2027-01-01):
+- Simple code is easier to review, costs less flash, is usually faster and has less to go wrong. Build the simplest version that fixes the reported problem, say what it leaves out, and stop. Code for a further case needs evidence that the case happens and matters; otherwise refuse it, check it pre-arm or document it. What is left out must fail safe and be no worse than before.
+- AI makes the complete version cheap to write, not cheap to review, fly or maintain, so an agent holds to this hardest. A review finding is not by itself a reason to add code, and when fixes start needing fixes, cut the design back rather than patch it again. Before a PR opens, its design is red teamed against simpler ones, doing nothing included, and its flash cost is measured and reviewed for savings that keep the code as clear.
 
 **Reuse Before You Write** (ARCH-8, confirmed 2026-10-14):
 - Extend or factor the existing implementation, through a common base class or shared library, rather than copying it or adding a second one.
