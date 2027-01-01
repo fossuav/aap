@@ -16,12 +16,13 @@ no review holds a change against it. The process is in the root playbook,
   the next session does not propose it again.
 - A rule that holds only on a fork's own branches goes in that fork's
   repository, not here.
-- Style rules are numbered STYLE-n, logging and GCS rules LOG-n and replay
-  rules REPLAY-n. Once confirmed they go in the root playbook's Code Style
-  and Logging and GCS Messages sections and the EKF3 playbook's DAL and
-  Replay section, with a `(STYLE-n, confirmed <date>):` marker or its LOG
-  or REPLAY equivalent and without their example; `rules/generate.py`
-  finds all four prefixes.
+- Style rules are numbered STYLE-n, logging and GCS rules LOG-n, replay
+  rules REPLAY-n, parameter rules PARAM-n and testing rules TEST-n. Once
+  confirmed they go in the root playbook's Code Style and Logging and GCS
+  Messages sections and the EKF3 playbook's DAL and Replay section, with a
+  `(STYLE-n, confirmed <date>):` marker or its equivalent and without
+  their example. `rules/generate.py` finds ARCH, STYLE, LOG and REPLAY; add
+  PARAM and TEST to it when the first of each is confirmed.
 
 ## What a rule looks like
 
@@ -61,6 +62,118 @@ Check:   for each path that skips a stateful stage, what its reset leaves
 Status:  proposed 2026-12-05 from the flight wing's TAKEOFF crash; held 2027-01-01:
          IamPete1 questions on #35564, still open, whether a reset to the
          demand is right, since it passes the accel and jerk limits
+
+### ARCH-34: The pilot has the final say
+
+Software warns, refuses to arm or offers a failsafe rather than stopping
+the pilot from changing mode or overriding a check in flight. The pilot
+can see what the code cannot, and a block that is wrong leaves no way out.
+A restriction that regulations or an operator need is opt-in.
+
+Example: #35315, rmackay9: "one of our golden rules which is to trust the
+         pilot", on the fence blocking mode changes; also #35190 and
+         peterbarker on #35704.
+Check:   each new refusal of a pilot command, what the pilot can do when
+         it is wrong, and whether a warning or a pre-arm check would do.
+Status:  proposed 2027-01-01 from the review mining (all-author sweep, 3
+         PRs)
+
+### ARCH-35: State lives in one variable, set where the action succeeds
+
+Several booleans that depend on each other, or two copies of one state,
+can disagree. Use one enum-class state, and change it in the code that
+performs the action, after the checks that can refuse it and once it has
+worked, so the state never claims something that did not happen.
+
+Example: #35171, peterbarker: "We have duplicate state floating around",
+         two mode-change reasons that could differ; #12810, #31521.
+Check:   each new flag, what it duplicates, and whether it is still right
+         when the action it records is refused or fails.
+Status:  proposed 2027-01-01 from the review mining
+         (explicit_state_machines, 9 PRs, and #35171; extends ARCH-7)
+
+### ARCH-36: A mode declares how it differs; callers do not test which mode it is
+
+Behaviour that varies by flight mode is a virtual method on the mode, with
+a default where most modes agree and pure virtual where each must decide.
+Callers ask the mode rather than compare mode numbers or pointers, so a
+new mode cannot be missed.
+
+Example: #35636, peterbarker: "I'm not keen on the pointer comparison
+         here. Use a virtual"; #32391, rmackay9's requires_level_on_arming
+         accessor.
+Check:   each comparison with a mode number or pointer outside the mode,
+         and what a new mode would get from it.
+Status:  proposed 2027-01-01 from the review mining (vehicle_modes_hooks,
+         7 PRs, and 2 new)
+
+### PARAM-1: Code does not change a parameter the user set
+
+A parameter holds the user's choice. A value code writes is captured when
+the user saves their parameters and comes back later as if they had chosen
+it. A choice made at run time lives in its own state; a calibration saves
+only the results the user asked for.
+
+Example: #35366, peterbarker: "an anti-pattern we're trying to eliminate",
+         on a switch that set EK3_PRIMARY; also #35413 and #35614.
+Check:   each set(), set_and_save() and set_and_notify() on a user's
+         parameter, and whether the user asked for that write.
+Status:  proposed 2027-01-01 from the review mining
+         (dont_modify_user_params, 7 PRs, and 3 new)
+
+### PARAM-2: A parameter's meaning does not change; a new meaning gets a new parameter
+
+Stored values and old parameter files outlive the code that wrote them.
+Turning an enable into a bitmask, changing units or overloading a value
+makes an old setting mean something its user never chose.
+
+Example: #25875, tridge: "dangerous to change FENCE_ENABLE to a bitmask as
+         users may load old parameters".
+Check:   for each changed parameter, what every value an old file can hold
+         now does.
+Status:  proposed 2027-01-01 from the review mining
+         (dont_change_param_meaning, 4 PRs; narrows ARCH-6)
+
+### PARAM-3: Independent options go in a 32-bit _OPTIONS bitmask
+
+On/off choices that do not depend on each other share one _OPTIONS
+bitmask, 32 bits wide because options grow. A bit means the same on every
+vehicle and is not reused, and where a switch controls the same thing the
+precedence is stated.
+
+Example: #23237, tridge: "options tend to expand over time"; #32391,
+         rmackay9 on not reusing bits between vehicles.
+Check:   the width of a new bitmask, each bit's meaning on every vehicle,
+         and its precedence against any switch.
+Status:  proposed 2027-01-01 from the review mining
+         (options_bitmask_parameters, 6 PRs; goes with ARCH-23)
+
+### PARAM-4: A renamed or re-encoded parameter brings a dated conversion
+
+Users keep their settings across an update. The conversion carries the old
+value over with its meaning intact, disabled staying disabled, and a
+PARAMETER_CONVERSION comment with its date lets it be removed once
+upgrades from about three releases back are no longer supported.
+
+Example: #26887, peterbarker, on the tag and date; #33878, rmackay9: "I
+         think the agreement was 3 versions".
+Check:   for each renamed or re-encoded parameter, the conversion, its
+         date, and what the old default and disabled values become.
+Status:  proposed 2027-01-01 from the review mining
+         (param_conversion_needed, 4 PRs; goes with ARCH-22)
+
+### TEST-1: A fix brings a test that fails without it
+
+What broke once can break again. A bug fix adds or extends an autotest or
+unit test that fails on the code before the fix and passes after, and the
+PR says both were run. Where no test can show it, the PR says why.
+
+Example: #35169, peterbarker: "If it has regressed once then it can
+         regress twice."
+Check:   that the test was run without the fix, and failed for the reason
+         the PR gives.
+Status:  proposed 2027-01-01 from the review mining (tests_cover_new_code,
+         6 PRs, and 6 new)
 
 ## Confirmed
 
